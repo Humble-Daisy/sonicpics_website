@@ -58,4 +58,11 @@ RSpec.describe "config/recurring.yml", type: :config do
   ensure
     ENV["ACCESS_REQUEST_DIGEST_SCHEDULE"] = original
   end
+
+  it "sweeps stale access requests daily at 3am on the low queue" do
+    entry = production.fetch("access_request_sweep")
+    expect(entry["class"]).to eq("AccessRequestSweepJob")
+    expect(entry["queue"]).to eq("low")
+    expect(entry["schedule"]).to eq("every day at 3am")
+  end
 end
