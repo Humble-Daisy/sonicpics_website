@@ -9,6 +9,26 @@ RSpec.describe "Operations access requests", type: :request do
     allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(true)
   end
 
+  def registration_mails
+    ActionMailer::Base.deliveries.select { |m| m.subject == I18n.t("magic_link_mailer.registration_link.subject") }
+  end
+
+  describe "as a non-operator" do
+    before { sign_in(create(:user)) }
+
+    it "answers 404 to the list, admit and decline" do
+      get operations_access_requests_path
+      expect(response).to have_http_status(:not_found)
+
+      post operations_access_request_admission_path(access_request)
+      expect(response).to have_http_status(:not_found)
+
+      post operations_access_request_decline_path(access_request)
+      expect(response).to have_http_status(:not_found)
+      expect(access_request.reload).to have_attributes(admitted_at: nil, declined_at: nil)
+    end
+  end
+
   describe "as an operator" do
     before { sign_in(operator) }
 
@@ -42,6 +62,63 @@ RSpec.describe "Operations access requests", type: :request do
 
       get operations_access_requests_path
       expect(response).to have_http_status(:not_found)
+      post operations_access_request_admission_path(access_request)
+      expect(response).to have_http_status(:not_found)
+      expect(access_request.reload.admitted_at).to be_nil
+    end
+
+    describe "POST admission" do
+      it "admits, records the operator, and enqueues exactly one registration link" do
+        expect {
+          post operations_access_request_admission_path(access_request)
+        }.to have_enqueued_mail(MagicLinkMailer, :registration_link).exactly(:once)
+
+        expect(access_request.reload.admitted_by).to eq(operator)
+        expect(response).to redirect_to(operations_access_requests_path)
+        expect(flash[:notice]).to eq(I18n.t("operations.access_requests.admissions.create.success"))
+      end
+
+      # Review Focus 3: a double submit is one decision, one email, one audit row.
+      it "sends one mail and writes one ActivityLog when admit is posted twice" do
+        expect {
+          perform_enqueued_jobs do
+            2.times { post operations_access_request_admission_path(access_request) }
+          end
+        }.to change(ActivityLog, :count).by(1)
+
+        expect(registration_mails.map(&:to)).to eq([ [ "hopeful@example.com" ] ])
+        expect(flash[:alert]).to eq(I18n.t("operations.access_requests.admissions.create.already_decided"))
+      end
+
+      it "reports an admission whose email the throttle held back" do
+        allow(MagicLinkDelivery).to receive(:deliver).and_return(false)
+
+        post operations_access_request_admission_path(access_request)
+
+        expect(access_request.reload.admitted_at).to be_present
+        expect(flash[:alert]).to eq(I18n.t("operations.access_requests.admissions.create.unsent"))
+      end
+    end
+
+    describe "POST decline" do
+      it "declines and sends no mail" do
+        expect {
+          post operations_access_request_decline_path(access_request)
+        }.not_to have_enqueued_mail(MagicLinkMailer, :registration_link)
+
+        expect(access_request.reload.declined_at).to be_present
+        expect(response).to redirect_to(operations_access_requests_path)
+        expect(flash[:notice]).to eq(I18n.t("operations.access_requests.declines.create.success"))
+      end
+
+      it "leaves an admitted request admitted" do
+        access_request.admit!(by: operator)
+
+        post operations_access_request_decline_path(access_request)
+
+        expect(access_request.reload).to have_attributes(declined_at: nil, admitted_by: operator)
+        expect(flash[:alert]).to eq(I18n.t("operations.access_requests.declines.create.already_decided"))
+      end
     end
   end
 end

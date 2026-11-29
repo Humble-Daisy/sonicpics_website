@@ -10,6 +10,7 @@
       <th scope="col" class="<%= UI::TableComponent::TH %>"><%= t("operations.access_requests.index.columns.note") %></th>
       <th scope="col" class="<%= UI::TableComponent::TH %>"><%= t("operations.access_requests.index.columns.requested") %></th>
       <th scope="col" class="<%= UI::TableComponent::TH %>"><%= t("operations.access_requests.index.columns.status") %></th>
+      <th scope="col" class="<%= UI::TableComponent::TH %>"><%= t("operations.access_requests.index.columns.actions") %></th>
     <% end %>
     <% table.with_body do %>
       <% @access_requests.each do |access_request| %>
@@ -27,6 +28,19 @@
               <%= ui :badge, t("operations.access_requests.index.status.declined"), variant: :soft, tone: :neutral %>
             <% else %>
               <%= ui :badge, t("operations.access_requests.index.status.pending"), variant: :soft, tone: :info %>
+            <% end %>
+          </td>
+          <td class="px-4 py-2 align-middle whitespace-nowrap">
+            <% unless access_request.decided? %>
+              <div class="flex items-center gap-2">
+                <%= button_to t("operations.access_requests.index.admit"), operations_access_request_admission_path(access_request),
+                      class: "btn-text btn-text-interactive text-sm",
+                      "aria-label": t("operations.access_requests.index.admit_aria_label", email: email) %>
+                <%= button_to t("operations.access_requests.index.decline"), operations_access_request_decline_path(access_request),
+                      class: "btn-text btn-text-danger text-sm",
+                      "aria-label": t("operations.access_requests.index.decline_aria_label", email: email),
+                      form: { data: { turbo_confirm: t("operations.access_requests.index.decline_confirm", email: email) } } %>
+              </div>
             <% end %>
           </td>
         </tr>
