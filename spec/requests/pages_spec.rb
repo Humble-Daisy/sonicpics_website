@@ -53,6 +53,35 @@ RSpec.describe "Pages", type: :request do
     end
   end
 
+  describe "the request-access link on the landing page" do
+    let(:setting) { true }
+    let(:mode) { :invite_only }
+
+    before do
+      allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(setting)
+      allow(Rails.configuration.x.signup).to receive(:mode).and_return(mode)
+      get root_path
+    end
+
+    def link_shown? = Capybara.string(response.body).has_link?(I18n.t("access_requests.link"), href: new_access_request_path)
+
+    it "shows when access requests are on and sign-up is invite-only" do
+      expect(link_shown?).to be(true)
+    end
+
+    context "when access requests are off" do
+      let(:setting) { false }
+
+      it("is absent") { expect(link_shown?).to be(false) }
+    end
+
+    context "when sign-up is open" do
+      let(:mode) { :open }
+
+      it("is absent") { expect(link_shown?).to be(false) }
+    end
+  end
+
   describe "landing page for a signed-in user" do
     let(:user) { create(:user) }
 

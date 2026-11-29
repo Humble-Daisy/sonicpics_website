@@ -68,9 +68,10 @@ A password is optional (`has_secure_password validations: false`); the passwordl
 ## Access requests
 
 An invite-only instance can let strangers ask to be let in. Set
-`ACCESS_REQUESTS: "on"` under `env.clear` in `config/deploy.yml` and the
-sign-in page offers a request form; an operator admits or declines each
-request at `/operations/access_requests`. It is off by default because the
+`ACCESS_REQUESTS: "on"` under `env.clear` in `config/deploy.yml` and the home
+page and the check-your-email page link to a request form; an operator admits
+or declines each request at `/operations/access_requests`. A fork with its own
+home page shows the link when `access_requests_offered?` is true. It is off by default because the
 solo and single-tenant presets choose invite-only to keep strangers out, and a
 form anyone can reach changes that promise.
 

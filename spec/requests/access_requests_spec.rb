@@ -77,33 +77,21 @@ RSpec.describe "Access requests", type: :request do
     end
   end
 
-  describe "the request-access link" do
-    let(:link_text) { I18n.t("access_requests.link") }
-
-    def link_on(path: nil, lookup: nil)
-      path ? get(path) : post(session_lookup_path, params: { email_address: lookup })
-      Capybara.string(response.body).has_link?(link_text, href: new_access_request_path)
+  describe "the request-access link on the check-your-email page" do
+    def link_shown?
+      post session_lookup_path, params: { email_address: "someone@example.com" }
+      Capybara.string(response.body).has_link?(I18n.t("access_requests.link"), href: new_access_request_path)
     end
 
-    it "shows on the home page and check_email page when on and invite-only" do
-      expect(link_on(path: root_path)).to be(true)
-      expect(link_on(lookup: "someone@example.com")).to be(true)
+    it "shows when on and invite-only" do
+      expect(link_shown?).to be(true)
     end
 
     context "when the setting is off" do
       let(:setting) { false }
 
       it "is absent" do
-        expect(link_on(path: root_path)).to be(false)
-        expect(link_on(lookup: "someone@example.com")).to be(false)
-      end
-    end
-
-    context "when sign-up is open" do
-      let(:mode) { :open }
-
-      it "is absent" do
-        expect(link_on(path: root_path)).to be(false)
+        expect(link_shown?).to be(false)
       end
     end
   end
