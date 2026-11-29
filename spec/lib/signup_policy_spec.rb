@@ -103,6 +103,35 @@ RSpec.describe SignupPolicy do
     end
   end
 
+  describe "the access-request branch of .allows_signup?" do
+    let(:email) { "admitted@example.com" }
+
+    before do
+      allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only)
+      allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(true)
+    end
+
+    it "opens the gate for an admitted address" do
+      create(:access_request, email_address: email, admitted_at: Time.current)
+      expect(SignupPolicy.allows_signup?(email: email)).to be true
+    end
+
+    it "keeps the gate closed for a pending request" do
+      create(:access_request, email_address: email)
+      expect(SignupPolicy.allows_signup?(email: email)).to be false
+    end
+
+    it "keeps the gate closed for a declined request" do
+      create(:access_request, email_address: email, declined_at: Time.current)
+      expect(SignupPolicy.allows_signup?(email: email)).to be false
+    end
+
+    it "keeps the gate closed when no email is given" do
+      create(:access_request, email_address: email, admitted_at: Time.current)
+      expect(SignupPolicy.allows_signup?(email: nil)).to be false
+    end
+  end
+
   describe ".allows_signup? with join_token: kwarg (Reshape 2b)" do
     let(:workspace) { create(:workspace, personal: false, join_policy: "open_link") }
     let(:link) { create(:workspace_join_link, workspace: workspace, created_by: create(:user)) }

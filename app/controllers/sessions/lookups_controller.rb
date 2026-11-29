@@ -19,7 +19,7 @@ module Sessions
 
       if user
         MagicLinkDelivery.deliver(user.email_address)
-      elsif signups_open?
+      elsif signups_open_for?(@email_address)
         MagicLinkDelivery.deliver(@email_address, registration: true)
       end
       render :check_email

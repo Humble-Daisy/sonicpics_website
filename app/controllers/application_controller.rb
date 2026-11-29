@@ -46,6 +46,10 @@ class ApplicationController < ActionController::Base
 
   private
 
+  def signups_open_for?(email)
+    signups_open? || SignupPolicy.allows_signup?(email: email)
+  end
+
   def resolve_pending_join_link
     return nil unless Current.user
 

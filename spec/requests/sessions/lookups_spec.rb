@@ -82,6 +82,45 @@ RSpec.describe "Session Lookups", type: :request do
       end
     end
 
+    context "an address with an access request, under invite-only sign-up" do
+      let(:email) { "admitted@example.com" }
+
+      around do |example|
+        original = Rails.cache
+        Rails.cache = ActiveSupport::Cache::MemoryStore.new
+        example.run
+      ensure
+        Rails.cache = original
+      end
+
+      before do
+        allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only)
+        allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(true)
+      end
+
+      it "sends a registration link each time an admitted address asks, 20 minutes apart" do
+        create(:access_request, email_address: email, admitted_at: Time.current)
+
+        expect {
+          post session_lookup_path, params: { email_address: email }
+        }.to have_enqueued_mail(MagicLinkMailer, :registration_link)
+
+        travel 20.minutes
+        expect {
+          post session_lookup_path, params: { email_address: email }
+        }.to have_enqueued_mail(MagicLinkMailer, :registration_link)
+      end
+
+      it "sends nothing while the request is pending" do
+        create(:access_request, email_address: email)
+
+        expect {
+          post session_lookup_path, params: { email_address: email }
+        }.not_to have_enqueued_mail(MagicLinkMailer)
+        expect(response.body).to include(I18n.t("sessions.check_email.title"))
+      end
+    end
+
     context "invalid email format" do
       it "rejects email without a domain TLD" do
         post session_lookup_path, params: { email_address: "hd@acme" }
