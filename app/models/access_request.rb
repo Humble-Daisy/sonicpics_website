@@ -14,10 +14,14 @@ class AccessRequest < ApplicationRecord
   scope :pending, -> { where(pending_condition) }
   scope :pending_first, -> { order(Arel::Nodes::Descending.new(Arel::Nodes::Grouping.new(pending_condition)), created_at: :desc) }
   scope :undigested, -> { pending.where(digested_at: nil) }
-  scope :stale, -> { where(created_at: ...180.days.ago) }
+  scope :stale, -> { where(last_touched.lt(180.days.ago)) }
 
   def self.pending_condition
     arel_table[:admitted_at].eq(nil).and(arel_table[:declined_at].eq(nil))
+  end
+
+  def self.last_touched
+    Arel::Nodes::NamedFunction.new("COALESCE", [ arel_table[:admitted_at], arel_table[:declined_at], arel_table[:created_at] ])
   end
 
   def self.request!(email, note: nil)
