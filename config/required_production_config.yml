@@ -102,6 +102,15 @@ inputs:
     set_with: "config/deploy.yml → env.clear"
     regenerable: "Yes, any time; redeploy"
     step: 6
+  ACCESS_REQUEST_DIGEST_SCHEDULE:
+    home: env
+    required: optional
+    secret: false
+    purpose: "When operators get the daily email counting new access requests"
+    where: "A Solid Queue schedule such as every day at 9am (the default); only matters with ACCESS_REQUESTS=on"
+    set_with: "config/deploy.yml → env.clear"
+    regenerable: "Yes, any time; redeploy"
+    step: 6
   APP_HOST:
     home: env
     required: optional
