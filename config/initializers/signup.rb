@@ -4,7 +4,17 @@ unless valid_modes.include?(Rails.configuration.x.signup.mode)
         "Must be one of: #{valid_modes.join(', ')}"
 end
 
-if Rails.configuration.x.signup.access_requests && Rails.configuration.x.signup.mode != :invite_only
+# A bare YAML `on` in deploy.yml reaches ENV as "true", so both spellings count.
+access_request_values = { "on" => true, "true" => true, "off" => false, "false" => false, "" => false }
+access_requests = Rails.configuration.x.signup.access_requests
+unless access_requests.in?([ true, false ])
+  access_requests = access_request_values.fetch(access_requests.to_s.strip.downcase) do
+    raise "Invalid ACCESS_REQUESTS: #{access_requests.inspect}. Must be one of: on, true, off, false (or blank for off)"
+  end
+  Rails.configuration.x.signup.access_requests = access_requests
+end
+
+if access_requests && Rails.configuration.x.signup.mode != :invite_only
   raise "ACCESS_REQUESTS=on requires SIGNUP_MODE=invite_only (open sign-up has no waitlist to join)"
 end
 

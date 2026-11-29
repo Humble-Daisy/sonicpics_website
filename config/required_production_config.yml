@@ -98,7 +98,7 @@ inputs:
     required: optional
     secret: false
     purpose: "Whether visitors can ask to be let in; off by default, and only valid with invite_only sign-up"
-    where: "on or off (default off); requires SIGNUP_MODE=invite_only"
+    where: "on or true to enable, off, false or blank to disable (default off); requires SIGNUP_MODE=invite_only"
     set_with: "config/deploy.yml → env.clear"
     regenerable: "Yes, any time; redeploy"
     step: 6
