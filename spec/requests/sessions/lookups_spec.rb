@@ -109,6 +109,7 @@ RSpec.describe "Session Lookups", type: :request do
         expect {
           post session_lookup_path, params: { email_address: email }
         }.to have_enqueued_mail(MagicLinkMailer, :registration_link)
+        expect(response.body).to include(I18n.t("sessions.check_email.title"))
       end
 
       it "sends nothing while the request is pending" do

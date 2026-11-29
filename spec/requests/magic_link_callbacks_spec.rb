@@ -346,6 +346,19 @@ RSpec.describe "Magic Link Callbacks", type: :request do
         expect(flash[:alert]).to include(I18n.t("registrations.closed.oauth_blocked"))
         expect(AccessRequest.exists?(email_address: "newml@example.com")).to be true
       end
+
+      it "refuses an admitted address once access requests are switched off" do
+        create(:access_request, email_address: "newml@example.com", admitted_at: Time.current)
+        allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(false)
+
+        expect {
+          token_record; post magic_link_callback_path(token: plaintext_token), params: params
+        }.not_to change(User, :count)
+
+        expect(response).to redirect_to(new_session_path)
+        expect(flash[:alert]).to include(I18n.t("registrations.closed.oauth_blocked"))
+        expect(AccessRequest.exists?(email_address: "newml@example.com")).to be true
+      end
     end
 
     context "when the magic-link token gets consumed concurrently (race)" do
