@@ -14,14 +14,14 @@ RSpec.describe "Access requests", type: :request do
   end
 
   describe "POST /access_request" do
-    it "answers every address the same and sends no mail" do
+    it "answers every address the same and sends no mail, with a note present" do
       create(:access_request, email_address: "dup@example.com")
       create(:access_request, email_address: "declined@example.com", declined_at: Time.current)
       user = create(:user)
 
       answers = [ "new@example.com", "dup@example.com", "declined@example.com", user.email_address ].map do |address|
         expect {
-          post access_request_path, params: { email_address: address }
+          post access_request_path, params: { email_address: address, note: "To plan our garden club" }
         }.not_to have_enqueued_mail
         [ response.status, response.location, flash.to_hash ]
       end
@@ -38,6 +38,22 @@ RSpec.describe "Access requests", type: :request do
       expect {
         post access_request_path, params: { email_address: "New@Example.com" }
       }.to change { AccessRequest.where(email_address: "new@example.com").count }.by(1)
+    end
+
+    it "stores the note with the request" do
+      post access_request_path, params: { email_address: "new@example.com", note: "To plan our garden club" }
+      expect(AccessRequest.find_by!(email_address: "new@example.com").note).to eq("To plan our garden club")
+    end
+
+    it "re-renders the form with 422 for a note over 500 characters, whoever the address belongs to" do
+      user = create(:user)
+
+      [ "new@example.com", user.email_address ].each do |address|
+        post access_request_path, params: { email_address: address, note: "x" * 501 }
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response.body).to include(I18n.t("access_requests.create.note_too_long"))
+      end
+      expect(AccessRequest.count).to eq(0)
     end
 
     it "re-renders the form with 422 for an invalid address" do
@@ -62,6 +78,13 @@ RSpec.describe "Access requests", type: :request do
       get new_access_request_path
       expect(response).to have_http_status(:ok)
       expect(main_text(response)).to include(I18n.t("access_requests.new.title"))
+    end
+
+    it "offers an optional note of up to 500 characters" do
+      get new_access_request_path
+      page = Capybara.string(response.body)
+      expect(page).to have_field(I18n.t("access_requests.new.note_label"), type: "textarea")
+      expect(page.find_field(I18n.t("access_requests.new.note_label"))[:maxlength]).to eq("500")
     end
   end
 
