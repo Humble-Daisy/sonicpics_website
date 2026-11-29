@@ -20,7 +20,8 @@ RSpec.describe "ActivityLog feed partitions" do
   it "classifies every Trackable model into a partition" do
     classified = ActivityLog::WORKSPACE_LEVEL_TRACKABLES +
                  ActivityLog::PROJECT_LEVEL_TRACKABLES +
-                 ActivityLog::POLYMORPHIC_TRACKABLES
+                 ActivityLog::POLYMORPHIC_TRACKABLES +
+                 ActivityLog::INSTANCE_LEVEL_TRACKABLES
 
     unclassified = trackable_includers - classified
 
@@ -33,7 +34,8 @@ RSpec.describe "ActivityLog feed partitions" do
       Add each to ActivityLog::WORKSPACE_LEVEL_TRACKABLES (any member may read it),
       to PROJECT_LEVEL_TRACKABLES (it follows its project's visibility), or to
       POLYMORPHIC_TRACKABLES with a clause in for_workspace_feed saying what it
-      hangs off.
+      hangs off, or to INSTANCE_LEVEL_TRACKABLES (operations ledger only, never
+      on a workspace overview).
     MESSAGE
   end
 
@@ -41,9 +43,19 @@ RSpec.describe "ActivityLog feed partitions" do
   it "names no partition entry that is not a Trackable model" do
     classified = ActivityLog::WORKSPACE_LEVEL_TRACKABLES +
                  ActivityLog::PROJECT_LEVEL_TRACKABLES +
-                 ActivityLog::POLYMORPHIC_TRACKABLES
+                 ActivityLog::POLYMORPHIC_TRACKABLES +
+                 ActivityLog::INSTANCE_LEVEL_TRACKABLES
 
     expect(classified - trackable_includers).to be_empty,
       "a feed partition names a model that does not include Trackable, so the clause is dead"
+  end
+
+  it "keeps an access-request decision off every workspace feed" do
+    workspace = create(:workspace)
+    request = create(:access_request)
+    row = ActivityLog.create!(action: "access_request.updated", trackable: request,
+                              workspace: workspace, visibility: "workspace")
+
+    expect(ActivityLog.for_workspace_feed(workspace, projects: Project.none)).not_to include(row)
   end
 end

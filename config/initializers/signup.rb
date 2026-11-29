@@ -4,6 +4,10 @@ unless valid_modes.include?(Rails.configuration.x.signup.mode)
         "Must be one of: #{valid_modes.join(', ')}"
 end
 
+if Rails.configuration.x.signup.access_requests && Rails.configuration.x.signup.mode != :invite_only
+  raise "ACCESS_REQUESTS=on requires SIGNUP_MODE=invite_only (open sign-up has no waitlist to join)"
+end
+
 # Join-strategy allowlist: the instance ceiling on per-workspace join_policy.
 # :invite is always permitted (it's the universal default); operators opt in
 # to additional strategies via SIGNUP_PERMITTED_JOIN_STRATEGIES.

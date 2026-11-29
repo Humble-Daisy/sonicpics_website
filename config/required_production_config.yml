@@ -93,6 +93,15 @@ inputs:
     set_with: "config/deploy.yml → env.clear"
     regenerable: "Yes, any time"
     step: 6
+  ACCESS_REQUESTS:
+    home: env
+    required: optional
+    secret: false
+    purpose: "Whether visitors can ask to be let in; off by default, and only valid with invite_only sign-up"
+    where: "on or off (default off); requires SIGNUP_MODE=invite_only"
+    set_with: "config/deploy.yml → env.clear"
+    regenerable: "Yes, any time; redeploy"
+    step: 6
   APP_HOST:
     home: env
     required: optional

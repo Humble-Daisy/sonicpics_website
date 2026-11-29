@@ -317,6 +317,50 @@ RSpec.describe "Magic Link Callbacks", type: :request do
       end
     end
 
+    context "in invite_only mode for an address with an access request" do
+      before do
+        allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only)
+        allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(true)
+      end
+
+      it "registers an admitted address, onboards a workspace, and deletes the request" do
+        create(:access_request, email_address: "newml@example.com", admitted_at: Time.current)
+
+        expect {
+          token_record; post magic_link_callback_path(token: plaintext_token), params: params
+        }.to change(User, :count).by(1).and change(AccessRequest, :count).by(-1)
+
+        new_user = User.find_by(email_address: "newml@example.com")
+        expect(new_user.workspaces.count).to eq(1)
+        expect(token_record.reload.consumed_at).to be_present
+      end
+
+      it "refuses a pending address as it refuses any closed sign-up" do
+        create(:access_request, email_address: "newml@example.com")
+
+        expect {
+          token_record; post magic_link_callback_path(token: plaintext_token), params: params
+        }.not_to change(User, :count)
+
+        expect(response).to redirect_to(new_session_path)
+        expect(flash[:alert]).to include(I18n.t("registrations.closed.oauth_blocked"))
+        expect(AccessRequest.exists?(email_address: "newml@example.com")).to be true
+      end
+
+      it "refuses an admitted address once access requests are switched off" do
+        create(:access_request, email_address: "newml@example.com", admitted_at: Time.current)
+        allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(false)
+
+        expect {
+          token_record; post magic_link_callback_path(token: plaintext_token), params: params
+        }.not_to change(User, :count)
+
+        expect(response).to redirect_to(new_session_path)
+        expect(flash[:alert]).to include(I18n.t("registrations.closed.oauth_blocked"))
+        expect(AccessRequest.exists?(email_address: "newml@example.com")).to be true
+      end
+    end
+
     context "when the magic-link token gets consumed concurrently (race)" do
       let(:invitation) { create(:invitation, invitable: workspace, email: "newml@example.com") }
 
