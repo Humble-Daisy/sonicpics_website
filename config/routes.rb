@@ -21,6 +21,7 @@ Rails.application.routes.draw do
       resource :lookup, only: [ :create ]
     end
   end
+  resource :access_request, only: %i[new create]
   resource :email_verification, only: [ :new, :show, :create ]
 
   # A WebAuthn ceremony is two creates on two nouns (#1007): the challenge the
