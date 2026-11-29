@@ -24,7 +24,7 @@ RSpec.describe "Operations area", type: :request do
     # The exact count: an empty selection (a routes.rb typo breaking the
     # scope) and a route quietly removed are both noticed. Update it when the
     # surface changes on purpose.
-    expect(operations_routes.size).to eq(16)
+    expect(operations_routes.size).to eq(17)
 
     operations_routes.each do |route|
       verb = route.verb.to_s.strip.downcase.to_sym

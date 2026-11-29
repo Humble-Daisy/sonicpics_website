@@ -12,6 +12,7 @@ en:
       users: "Users"
       activity: "Activity"
       operators: "Operators"
+      access_requests: "Access requests"
     workspaces:
       index:
         title: "%{Workspaces}"
@@ -205,6 +206,21 @@ en:
         already_revoked: "That operator access was already revoked."
         last_operator: "The last operator cannot be revoked from here. Use rails operators:revoke on the server."
         self_revoke: "You cannot revoke your own operator access. Ask another operator to do it."
+    access_requests:
+      index:
+        title: "Access requests"
+        description: "People who asked to join this invite-only instance, waiting ones first. Admitting emails them a sign-up link."
+        caption: "Access requests"
+        empty: "Nobody has asked for access yet."
+        columns:
+          email: "Email address"
+          note: "Note"
+          requested: "Requested"
+          status: "Status"
+        status:
+          pending: "Waiting"
+          admitted: "Admitted"
+          declined: "Declined"
   # First app-level override of a humanized attribute name — must match
   # workspaces.new.owner_email above, or the error summary names a field the
   # form doesn't. See i18n.md (ignore_unused caveat) for why.

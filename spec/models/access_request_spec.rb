@@ -135,5 +135,22 @@ RSpec.describe AccessRequest do
       expect(described_class.stale).to contain_exactly(old)
       expect([ admitted, declined ]).to all(be_persisted)
     end
+
+    it "pending_first lists pending rows newest first, then decided rows newest first" do
+      old_pending = create(:access_request, created_at: 2.days.ago)
+      new_decided = create(:access_request, created_at: 1.minute.ago).tap { |r| r.admit!(by: operator) }
+      old_decided = create(:access_request, created_at: 3.days.ago).tap { |r| r.decline!(by: operator) }
+      new_pending = create(:access_request, created_at: 1.day.ago)
+
+      expect(described_class.pending_first).to eq([ new_pending, old_pending, new_decided, old_decided ])
+    end
+  end
+
+  describe "#decided?" do
+    it "is true once admitted or declined, false while pending" do
+      expect(create(:access_request)).not_to be_decided
+      expect(create(:access_request).tap { |r| r.admit!(by: operator) }).to be_decided
+      expect(create(:access_request).tap { |r| r.decline!(by: operator) }).to be_decided
+    end
   end
 end
