@@ -90,6 +90,18 @@ RSpec.describe "Operations access requests", type: :request do
         expect(flash[:alert]).to eq(I18n.t("operations.access_requests.admissions.create.already_decided"))
       end
 
+      it "removes the request and sends nothing when the address already has an account" do
+        create(:user, email_address: access_request.email_address)
+
+        expect {
+          post operations_access_request_admission_path(access_request)
+        }.not_to have_enqueued_mail
+
+        expect(AccessRequest.exists?(access_request.id)).to be(false)
+        expect(response).to redirect_to(operations_access_requests_path)
+        expect(flash[:alert]).to eq(I18n.t("operations.access_requests.admissions.create.already_has_account"))
+      end
+
       it "reports an admission whose email the throttle held back" do
         allow(MagicLinkDelivery).to receive(:deliver).and_return(false)
 

@@ -232,6 +232,7 @@ en:
           success: "Admitted. They've been emailed a sign-up link."
           unsent: "Admitted, but the email couldn't be sent just now. They can get a sign-up link by signing in with that address."
           already_decided: "That request was already answered."
+          already_has_account: "That person already has an account, so the request was removed and nothing was sent."
       declines:
         create:
           success: "Declined."

@@ -11,7 +11,9 @@ class AccessRequestDigestJob < ApplicationJob
     ids = AccessRequest.undigested.ids
     return if ids.empty?
 
-    User.not_suspended.where(id: Operatorship.kept.select(:user_id)).find_each do |operator|
+    operators = User.not_suspended.where(id: Operatorship.kept.select(:user_id))
+    Rails.logger.warn("AccessRequestDigestJob: #{ids.size} new access requests but no operator to tell") unless operators.exists?
+    operators.find_each do |operator|
       AccessRequestMailer.digest(operator, ids.size).deliver_later
     end
     AccessRequest.where(id: ids).update_all(digested_at: Time.current)

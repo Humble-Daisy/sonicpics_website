@@ -42,9 +42,26 @@ RSpec.describe MagicLinkMailer, type: :mailer do
     it "leaves out the admitted-only OAuth line for an address nobody admitted" do
       allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(true)
       mail = described_class.registration_link("newuser@example.com", token)
-      oauth_line = I18n.t("magic_link_mailer.registration_link.oauth_unavailable")
-      expect(mail.text_part.body.decoded).not_to include(oauth_line)
-      expect(Capybara.string(mail.html_part.body.decoded)).to have_no_text(oauth_line)
+      [ I18n.t("magic_link_mailer.registration_link.oauth_unavailable"), I18n.t("magic_link_mailer.registration_link.admitted") ].each do |line|
+        expect(mail.text_part.body.decoded).not_to include(line)
+        expect(Capybara.string(mail.html_part.body.decoded)).to have_no_text(line)
+      end
+    end
+
+    it "tells an admitted address it was admitted and how to get a fresh link" do
+      allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(true)
+      create(:access_request, email_address: "newuser@example.com", admitted_at: Time.current)
+
+      mail = described_class.registration_link("newuser@example.com", token)
+      text = mail.text_part.body.decoded
+      html = Capybara.string(mail.html_part.body.decoded)
+
+      [ I18n.t("magic_link_mailer.registration_link.admitted"), I18n.t("magic_link_mailer.registration_link.expired_link") ].each do |line|
+        expect(text).to include(line)
+        expect(html).to have_text(line)
+      end
+      expect(text).to include(new_session_url)
+      expect(html).to have_link(href: new_session_url)
     end
 
     it "computes admission once per mail, not once per template part" do

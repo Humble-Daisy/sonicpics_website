@@ -54,6 +54,17 @@ RSpec.describe AccessRequestDigestJob, type: :job do
       .to have_enqueued_mail(AccessRequestMailer, :digest).with(an_instance_of(User), 1).twice
   end
 
+  it "warns in the log, and still stamps, when no operator can be told" do
+    operators.each { |user| Operatorship.find_by!(user: user).revoke! }
+    request = create(:access_request)
+    allow(Rails.logger).to receive(:warn).and_call_original
+
+    expect { described_class.perform_now }.not_to have_enqueued_mail(AccessRequestMailer, :digest)
+
+    expect(Rails.logger).to have_received(:warn).with(/no operator/).once
+    expect(request.reload.digested_at).to be_present
+  end
+
   it "writes no audit row when it stamps requests" do
     create(:access_request)
 
