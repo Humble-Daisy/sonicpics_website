@@ -49,6 +49,12 @@ production:
     # mailer work is observable separately from DB sweeps on `default`.
     schedule: every 15 minutes
 
+  access_request_digest:
+    class: AccessRequestDigestJob
+    queue: mailers
+    # Counts requests nobody has been emailed about; no new requests, no mail.
+    schedule: <%= ENV.fetch("ACCESS_REQUEST_DIGEST_SCHEDULE", "every day at 9am") %>
+
   unattached_blobs_sweep:
     class: UnattachedBlobsSweepJob
     queue: low

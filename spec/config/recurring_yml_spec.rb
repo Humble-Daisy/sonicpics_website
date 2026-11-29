@@ -41,4 +41,21 @@ RSpec.describe "config/recurring.yml", type: :config do
     entry = production.fetch("clear_solid_queue_finished_jobs")
     expect(entry["command"]).to include("SolidQueue::Job.clear_finished_in_batches")
   end
+
+  it "sends the access-request digest daily at 9am by default, on the mailers queue" do
+    entry = production.fetch("access_request_digest")
+    expect(entry["class"]).to eq("AccessRequestDigestJob")
+    expect(entry["queue"]).to eq("mailers")
+    expect(entry["schedule"]).to eq("every day at 9am")
+    expect(Fugit.parse(entry["schedule"])).to be_a(Fugit::Cron)
+  end
+
+  it "takes the digest schedule from ACCESS_REQUEST_DIGEST_SCHEDULE when it is set" do
+    original = ENV["ACCESS_REQUEST_DIGEST_SCHEDULE"]
+    ENV["ACCESS_REQUEST_DIGEST_SCHEDULE"] = "every day at 6pm"
+
+    expect(production.dig("access_request_digest", "schedule")).to eq("every day at 6pm")
+  ensure
+    ENV["ACCESS_REQUEST_DIGEST_SCHEDULE"] = original
+  end
 end
