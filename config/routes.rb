@@ -192,6 +192,7 @@ Rails.application.routes.draw do
     end
     resources :activity_logs, only: :index
     resources :operatorships, only: %i[index create destroy]
+    resources :access_requests, only: :index
   end
 
   # Fork seam: product routes (root, marketing pages, your features) live in
