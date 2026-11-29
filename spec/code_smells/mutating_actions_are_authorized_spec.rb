@@ -77,6 +77,7 @@ RSpec.describe "Mutating controller actions authorize or are allow-listed" do
     # single Authentication it names, exactly like magic_link_callbacks#create
     # and magic_link_callbacks/sessions#create below.
     "email_verifications#create",
+    "access_requests#create",
     "invitation_accepts#create",
     # The signed block-confirmation token from the invitee's own invitation
     # email is the authorization; the action acts only on the invitation the
