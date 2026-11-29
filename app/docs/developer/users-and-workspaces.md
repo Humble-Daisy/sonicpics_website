@@ -65,6 +65,30 @@ A password is optional (`has_secure_password validations: false`); the passwordl
 
 **The Have I Been Pwned check runs before `save`**, outside the write transaction — see [Architecture § Concurrency](/docs/developer/architecture) for the timing and [Security § Password Security](/docs/developer/security) for its fail-open posture.
 
+## Access requests
+
+An invite-only instance can let strangers ask to be let in. Set
+`ACCESS_REQUESTS: "on"` under `env.clear` in `config/deploy.yml` and the
+sign-in page offers a request form; an operator admits or declines each
+request at `/operations/access_requests`. It is off by default because the
+solo and single-tenant presets choose invite-only to keep strangers out, and a
+form anyone can reach changes that promise.
+
+- **Invite-only only.** The app refuses to boot with `ACCESS_REQUESTS=on` and
+  `SIGNUP_MODE=open`: open sign-up has no waitlist to join.
+- **Admitting is permission to sign up, nothing more.** The person registers
+  with the emailed sign-in link and gets the workspace the preset gives any new
+  user; an operator never places them in a workspace.
+- **One answer for every address.** The form says the same thing whether the
+  address is new, already asked, declined, or already has an account, and it
+  sends no email, so it cannot be used to learn who has an account.
+- **Google and GitHub sign-up stays closed to admitted addresses.** An admitted
+  person registers with the magic link; the registration email says so.
+- **Operators get a daily digest.** One email with a count and a link, never an
+  address, only when something new arrived. `ACCESS_REQUEST_DIGEST_SCHEDULE`
+  sets the time (default `every day at 9am`).
+- **Requests older than 180 days are deleted**, decided or not, by a daily job.
+
 ## For forks
 
 See [Forking this template](/docs/developer/forking) for the full forking guide and [Presets](/docs/developer/presets) for the four tenancy presets.
