@@ -16,6 +16,7 @@ en:
       body: "Click the link below to create your account."
       action: "Create account"
       expiry: "This link expires in 15 minutes."
+      oauth_unavailable: "Use the link in this email; Google and GitHub sign-in aren't open to new accounts yet."
   magic_link_callbacks:
     show:
       invalid: "This magic link is invalid or has expired."
