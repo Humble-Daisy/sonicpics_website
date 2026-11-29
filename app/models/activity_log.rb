@@ -81,6 +81,8 @@ class ActivityLog < ApplicationRecord
   PROJECT_LEVEL_TRACKABLES = %w[Project Resource].freeze
   # Classified by what they hang off, so they appear in both partitions.
   POLYMORPHIC_TRACKABLES = %w[Invitation].freeze
+  # Operations ledger only; for_workspace_feed never reads these.
+  INSTANCE_LEVEL_TRACKABLES = %w[AccessRequest].freeze
 
   # `projects:` arrives policy-scoped and stays a subselect, keeping this one query.
   scope :for_workspace_feed, ->(workspace, projects:) {
