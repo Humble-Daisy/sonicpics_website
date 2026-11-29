@@ -2,3 +2,6 @@
 <p><%= t("magic_link_mailer.registration_link.body") %></p>
 <p><%= link_to t("magic_link_mailer.registration_link.action"), @link_url %></p>
 <p><%= t("magic_link_mailer.registration_link.expiry") %></p>
+<% if @admitted %>
+<p><%= t("magic_link_mailer.registration_link.oauth_unavailable") %></p>
+<% end %>
