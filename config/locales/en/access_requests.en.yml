@@ -1,5 +1,6 @@
 en:
   access_requests:
+    link: "Don't have an invitation? Request access."
     new:
       title: "Request access"
       description: "This instance is invite-only. Leave your email and we'll let you know if you're admitted."
