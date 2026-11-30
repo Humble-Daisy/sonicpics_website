@@ -71,15 +71,20 @@ An invite-only instance can let strangers ask to be let in. Set
 `ACCESS_REQUESTS: "on"` under `env.clear` in `config/deploy.yml` and the home
 page and the check-your-email page link to a request form; an operator admits
 or declines each request at `/operations/access_requests`. A fork with its own
-home page shows the link when `access_requests_offered?` is true. It is off by default because the
-solo and single-tenant presets choose invite-only to keep strangers out, and a
-form anyone can reach changes that promise.
+home page shows the link when `access_requests_offered?` is true. It is off by
+default because the solo and single-tenant presets choose invite-only to keep
+strangers out, and a form anyone can reach changes that promise.
 
 - **Invite-only only.** The app refuses to boot with `ACCESS_REQUESTS=on` and
   `SIGNUP_MODE=open`: open sign-up has no waitlist to join.
 - **Admitting is permission to sign up, nothing more.** The person registers
   with the emailed sign-in link and gets the workspace the preset gives any new
-  user; an operator never places them in a workspace.
+  user; an operator never places them in a workspace. If the 15-minute link
+  expires, signing in with the admitted address sends a new one.
+- **An optional note.** The form takes up to 500 characters on what the person
+  would use the app for; operators see it in the list.
+- **Admitting an address that already has an account** removes the request,
+  sends no email, and tells the operator.
 - **One answer for every address.** The form says the same thing whether the
   address is new, already asked, declined, or already has an account, and it
   sends no email, so it cannot be used to learn who has an account.

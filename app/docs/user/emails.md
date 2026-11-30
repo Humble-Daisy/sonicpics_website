@@ -46,7 +46,13 @@ Setting up mail for your own deployment, or changing what the emails say? See [E
 | Email | Trigger | Recipient | Expiry |
 |-------|---------|-----------|--------|
 | Sign-in link | Existing user requests passwordless sign-in | User's email | 15 minutes |
-| Registration link | New email requests account creation | Entered email | 15 minutes |
+| Registration link | New email requests account creation, or an operator admits an access request | Entered email | 15 minutes |
+
+### Operator Emails
+
+| Email | Trigger | Recipient | Expiry |
+|-------|---------|-----------|--------|
+| Access request digest | New access requests arrived since the last digest (daily, only when `ACCESS_REQUESTS` is on) | Every operator who isn't suspended | N/A (a count and a link, no addresses) |
 
 ## Token Security
 
@@ -73,7 +79,7 @@ If the link doesn't arrive, **Didn't receive it? Try again** on the "check your 
 
 1. User enters their email on the sign-in page.
 2. If the email exists: `MagicLinkMailer.sign_in_link` sent (15-minute expiry).
-3. If the email is new and sign-up is open: `MagicLinkMailer.registration_link` sent instead. When sign-up is closed, nothing is sent, and the screen looks the same.
+3. If the email is new and sign-up is open: `MagicLinkMailer.registration_link` sent instead. When sign-up is closed, nothing is sent, and the screen looks the same, unless an operator has admitted the address's access request, in which case it gets the registration link.
 4. User clicks link (GET) → confirmation page ("Sign in as x@y?") whose button POSTs to sign in (existing), or the registration form (new). The GET never signs anyone in.
 5. The `MagicLinkCallbacksController` handles token validation and routing; the token is consumed only on the POST.
 
