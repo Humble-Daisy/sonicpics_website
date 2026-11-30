@@ -88,7 +88,8 @@ form anyone can reach changes that promise.
 - **Operators get a daily digest.** One email with a count and a link, never an
   address, only when something new arrived. `ACCESS_REQUEST_DIGEST_SCHEDULE`
   sets the time (default `every day at 9am`).
-- **Requests older than 180 days are deleted**, decided or not, by a daily job.
+- **Requests are deleted 180 days after their decision** by a daily job; an
+  undecided request is deleted 180 days after it was made.
 
 ## For forks
 

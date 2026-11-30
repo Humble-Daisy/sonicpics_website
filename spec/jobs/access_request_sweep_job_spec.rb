@@ -17,6 +17,17 @@ RSpec.describe AccessRequestSweepJob, type: :job do
     expect(AccessRequest.where(id: [ recent.id, recent_declined.id ]).count).to eq(2)
   end
 
+  it "counts the 180 days from the decision, so an old request admitted recently is kept" do
+    admitted_recently = request_aged(300, admitted_at: 1.day.ago)
+    declined_recently = request_aged(300, declined_at: 179.days.ago)
+    declined_long_ago = request_aged(300, declined_at: 181.days.ago)
+
+    described_class.perform_now
+
+    expect(AccessRequest.where(id: [ admitted_recently.id, declined_recently.id ]).count).to eq(2)
+    expect(AccessRequest.exists?(declined_long_ago.id)).to be(false)
+  end
+
   it "runs on the low queue" do
     expect(described_class.queue_name).to eq("low")
   end
