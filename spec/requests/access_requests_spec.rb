@@ -45,6 +45,15 @@ RSpec.describe "Access requests", type: :request do
       expect(AccessRequest.find_by!(email_address: "new@example.com").note).to eq("To plan our garden club")
     end
 
+    it "counts a submitted CRLF line break as one character, as the browser's maxlength does" do
+      note = "#{'x' * 250}\r\n#{'y' * 249}"
+
+      post access_request_path, params: { email_address: "new@example.com", note: note }
+
+      expect(response).to have_http_status(:redirect)
+      expect(AccessRequest.find_by!(email_address: "new@example.com").note).to eq("#{'x' * 250}\n#{'y' * 249}")
+    end
+
     it "re-renders the form with 422 for a note over 500 characters, whoever the address belongs to" do
       user = create(:user)
 
