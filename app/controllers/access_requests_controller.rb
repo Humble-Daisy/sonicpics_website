@@ -6,14 +6,14 @@ class AccessRequestsController < ApplicationController
     with: -> { redirect_to new_access_request_path, alert: t("access_requests.create.rate_limited") }
 
   def new
-    @email_lookup = EmailLookup.new
+    @access_request_form = AccessRequestForm.new
   end
 
   def create
-    @email_lookup = EmailLookup.new(email_address: params[:email_address])
+    @access_request_form = AccessRequestForm.new(email_address: params[:email_address], note: params[:note].presence)
 
-    if @email_lookup.valid?
-      AccessRequest.request!(@email_lookup.email_address)
+    if @access_request_form.valid?
+      AccessRequest.request!(@access_request_form.email_address, note: @access_request_form.note)
       redirect_to new_access_request_path, notice: t(".confirmation")
     else
       render :new, status: :unprocessable_content
