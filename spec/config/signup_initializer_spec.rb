@@ -13,6 +13,7 @@ RSpec.describe "config/initializers/signup.rb" do
 
   def load_with_code_of_conduct(value)
     allow(code_of_conduct).to receive(:required).and_return(value)
+    allow(code_of_conduct).to receive(:required=)
     load_initializer(mode: :invite_only, access_requests: false)
   end
 
@@ -71,6 +72,22 @@ RSpec.describe "config/initializers/signup.rb" do
     it "refuses any other value at boot, naming the accepted ones" do
       expect { load_with_code_of_conduct("maybe") }
         .to raise_error(/Invalid CODE_OF_CONDUCT: "maybe".*on, true, off, false/)
+    end
+
+    it "refuses to boot with the setting on when the words carry no usable date" do
+      [ "soon", "" ].each do |revised_on|
+        allow(I18n).to receive(:t).and_call_original
+        allow(I18n).to receive(:t).with("code_of_conduct.revised_on").and_return(revised_on)
+
+        expect { load_with_code_of_conduct("on") }.to raise_error(/code_of_conduct\.revised_on.*date/)
+      end
+    end
+
+    it "boots with the setting off whatever the date says" do
+      allow(I18n).to receive(:t).and_call_original
+      allow(I18n).to receive(:t).with("code_of_conduct.revised_on").and_return("soon")
+
+      expect { load_with_code_of_conduct("off") }.not_to raise_error
     end
   end
 end

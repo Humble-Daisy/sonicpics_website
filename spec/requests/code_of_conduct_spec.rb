@@ -230,6 +230,32 @@ RSpec.describe "The code of conduct", type: :request do
       expect(response).to redirect_to(new_session_path)
     end
 
+    it "lets them ask for a fresh email confirmation, as the banner on the page offers" do
+      require_code_of_conduct
+      member = create(:user, :unverified_email)
+      sign_in(member)
+
+      get new_email_verification_path
+      expect(response).to have_http_status(:ok)
+
+      post email_verification_resend_path
+      expect(response).to redirect_to(new_email_verification_path)
+    end
+
+    it "lets them confirm their email address from the emailed link" do
+      require_code_of_conduct
+      member = create(:user, :unverified_email)
+      sign_in(member)
+      address = member.authentications.email.first
+      token = address.generate_token_for(:email_verification)
+
+      get email_verification_path(token: token)
+      expect(response).to have_http_status(:ok)
+
+      post email_verification_path(token: token)
+      expect(address.reload).to be_verified
+    end
+
     it "lets them through once they agree" do
       require_code_of_conduct
       signed_in_member

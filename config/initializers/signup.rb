@@ -36,6 +36,22 @@ unless Rails.configuration.x.signup.permitted_join_strategies.include?(:invite)
 end
 
 code_of_conduct = Rails.configuration.x.code_of_conduct
-unless code_of_conduct.required.in?([ true, false ])
-  code_of_conduct.required = on_off.call("CODE_OF_CONDUCT", code_of_conduct.required)
+code_of_conduct_required = code_of_conduct.required
+unless code_of_conduct_required.in?([ true, false ])
+  code_of_conduct_required = on_off.call("CODE_OF_CONDUCT", code_of_conduct_required)
+  code_of_conduct.required = code_of_conduct_required
+end
+
+if code_of_conduct_required
+  # Runs once the locale files are loaded; every signed-in request compares against this date.
+  Rails.application.config.after_initialize do
+    revised_on = begin
+      User.code_of_conduct_revised_on
+    rescue StandardError
+      nil
+    end
+    unless revised_on.is_a?(Date)
+      raise "CODE_OF_CONDUCT is on, but code_of_conduct.revised_on in config/locales is not a date such as \"2026-11-30\""
+    end
+  end
 end
