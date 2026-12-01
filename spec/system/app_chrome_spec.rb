@@ -83,10 +83,11 @@ RSpec.describe "App chrome", type: :system do
   end
 
   describe "toast notifications" do
-    let(:user) { create(:user) }
-
     it "shows a pill toast with progress bar on successful sign-in" do
+      user = create(:user)
+
       sign_in_via_form(user)
+
       expect(page).to have_css("[data-controller='toast-pill']")
       expect(page).to have_css("[data-toast-pill-target='progress']")
     end
@@ -165,8 +166,6 @@ RSpec.describe "App chrome", type: :system do
   describe "accessibility (axe-core)" do
     # Audits at WCAG 2.2 AAA — the project standard. `axe_clean_in_both_themes?`
     # toggles to light, runs axe; toggles to dark, runs axe; ANDs the result.
-    let(:axe_options) { { runOnly: { type: "tag", values: [ "wcag2aaa" ] } } }
-
     it "sign-in and sign-up entry page (sessions/new) passes automated accessibility checks (light + dark)" do
       visit new_session_path
       expect(axe_clean_in_both_themes?(axe_options)).to be(true),

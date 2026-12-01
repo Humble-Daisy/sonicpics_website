@@ -6,8 +6,6 @@ require "rails_helper"
 # Tailwind utility with a `dark:` variant. This spec is the canonical contrast
 # judge — axe-core at WCAG 2.2 AAA in both color schemes.
 RSpec.describe "Docs (markdowndocs gem)", type: :system do
-  let(:axe_options) { { runOnly: { type: "tag", values: [ "wcag2aaa" ] } } }
-
   describe "/docs/developer/local-development" do
     it "renders the document" do
       visit "/docs/developer/local-development"

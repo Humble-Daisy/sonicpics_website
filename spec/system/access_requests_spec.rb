@@ -1,12 +1,10 @@
 require "rails_helper"
 
 RSpec.describe "Requesting access", type: :system do
-  before do
+  scenario "a visitor asks to be let in" do
     allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(true)
     allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only)
-  end
 
-  scenario "a visitor asks to be let in" do
     visit new_session_path
     fill_in I18n.t("sessions.new.email_label"), with: "hopeful@example.com"
     click_button I18n.t("sessions.new.continue")
