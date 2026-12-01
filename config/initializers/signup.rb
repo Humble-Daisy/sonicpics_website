@@ -5,12 +5,16 @@ unless valid_modes.include?(Rails.configuration.x.signup.mode)
 end
 
 # A bare YAML `on` in deploy.yml reaches ENV as "true", so both spellings count.
-access_request_values = { "on" => true, "true" => true, "off" => false, "false" => false, "" => false }
+on_off_values = { "on" => true, "true" => true, "off" => false, "false" => false, "" => false }
+on_off = lambda do |name, value|
+  on_off_values.fetch(value.to_s.strip.downcase) do
+    raise "Invalid #{name}: #{value.inspect}. Must be one of: on, true, off, false (or blank for off)"
+  end
+end
+
 access_requests = Rails.configuration.x.signup.access_requests
 unless access_requests.in?([ true, false ])
-  access_requests = access_request_values.fetch(access_requests.to_s.strip.downcase) do
-    raise "Invalid ACCESS_REQUESTS: #{access_requests.inspect}. Must be one of: on, true, off, false (or blank for off)"
-  end
+  access_requests = on_off.call("ACCESS_REQUESTS", access_requests)
   Rails.configuration.x.signup.access_requests = access_requests
 end
 
@@ -29,4 +33,9 @@ if unknown_strategies.any?
 end
 unless Rails.configuration.x.signup.permitted_join_strategies.include?(:invite)
   raise "SIGNUP_PERMITTED_JOIN_STRATEGIES must include :invite (the universal default)"
+end
+
+code_of_conduct = Rails.configuration.x.code_of_conduct
+unless code_of_conduct.required.in?([ true, false ])
+  code_of_conduct.required = on_off.call("CODE_OF_CONDUCT", code_of_conduct.required)
 end
