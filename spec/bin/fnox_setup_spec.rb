@@ -13,15 +13,15 @@ RSpec.describe FnoxSetup do
     Dir.mktmpdir do |dir|
       tmp = Pathname.new(dir)
       %w[root home bin store].each { |name| tmp.join(name).mkpath }
-      root(tmp).join("config/credentials").mkpath
+      app_root(tmp).join("config/credentials").mkpath
       yield tmp
     end
   end
 
-  def root(tmp) = tmp.join("root")
+  def app_root(tmp) = tmp.join("root")
   def home(tmp) = tmp.join("home")
   def identity(tmp) = home(tmp).join(".config/fnox/age.txt")
-  def fnox_toml(tmp) = root(tmp).join("fnox.toml")
+  def fnox_toml(tmp) = app_root(tmp).join("fnox.toml")
   def calls(tmp) = tmp.join("calls.log").exist? ? tmp.join("calls.log").read : ""
 
   def stub(tmp, name, body)
@@ -60,12 +60,12 @@ RSpec.describe FnoxSetup do
   end
 
   def keys(tmp, staging: false)
-    root(tmp).join("config/credentials/production.key").write("#{production_key}\n")
-    root(tmp).join("config/credentials/staging.key").write("#{staging_key}\n") if staging
+    app_root(tmp).join("config/credentials/production.key").write("#{production_key}\n")
+    app_root(tmp).join("config/credentials/staging.key").write("#{staging_key}\n") if staging
   end
 
   def run_setup(tmp, output, dry_run: false, path: "#{tmp.join('bin')}:/usr/bin:/bin", env: {})
-    described_class.new(root: root(tmp).to_s, home: home(tmp).to_s, env: { "PATH" => path }.merge(env), output:, dry_run:).run
+    described_class.new(root: app_root(tmp).to_s, home: home(tmp).to_s, env: { "PATH" => path }.merge(env), output:, dry_run:).run
   end
 
   it "ends with what to commit and back up when run on its own" do
