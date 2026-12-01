@@ -107,8 +107,11 @@ With it on, a signed-in person who hasn't agreed is sent to `/code-of-conduct`
 from every page, however they signed in. The page shows the words, the date
 they were last revised, an "I agree" button and "Sign out instead", without the
 app's navigation. Agreeing records the time on the person's account and takes
-them to their usual home. They can read the words again at the same address
-afterwards.
+them to their usual home.
+
+The words stay readable at the same address afterwards, and the page footer
+links to it. Visitors who aren't signed in can read it too, so
+someone can see what they would be agreeing to before they sign up.
 
 - **Make the words yours before you turn it on.** They live in
   `config/locales/en/code_of_conduct.en.yml`. The default is short and general,
@@ -133,7 +136,8 @@ afterwards.
   and nothing else: no record of which wording someone agreed to, and no
   operator page listing who has agreed.
 - **People who aren't signed in are never asked.** Public pages stay open to
-  visitors.
+  visitors, and the code of conduct is one of them: a visitor sees the words
+  without the buttons.
 
 ## For forks
 
