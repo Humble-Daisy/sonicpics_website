@@ -147,4 +147,114 @@ RSpec.describe "The code of conduct", type: :request do
       expect(member.accepted_code_of_conduct?).to be(false)
     end
   end
+
+  describe "the gate" do
+    it "lets everyone through while the setting is off" do
+      signed_in_member
+
+      get edit_settings_profile_path
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "sends someone who hasn't agreed to the page" do
+      require_code_of_conduct
+      signed_in_member
+
+      get edit_settings_profile_path
+
+      expect(response).to redirect_to(code_of_conduct_path)
+    end
+
+    it "sends a form submission there too, without acting on it" do
+      require_code_of_conduct
+      member = signed_in_member
+      first_name = member.first_name
+
+      patch settings_profile_path, params: { user: { first_name: "Changed" } }, as: :turbo_stream
+
+      expect(response).to redirect_to(code_of_conduct_path)
+      expect(response).to have_http_status(:see_other)
+      expect(member.reload.first_name).to eq(first_name)
+    end
+
+    it "refuses a request that isn't for a page, without acting on it" do
+      require_code_of_conduct
+      member = signed_in_member
+      first_name = member.first_name
+
+      patch settings_profile_path, params: { user: { first_name: "Changed" } }, as: :json
+
+      expect(response).to have_http_status(:forbidden)
+      expect(member.reload.first_name).to eq(first_name)
+    end
+
+    it "covers actions open to visitors, such as joining through a link, once someone is signed in" do
+      require_code_of_conduct
+      permit_open_join_links
+      workspace = create(:workspace, :open_link)
+      link = create(:workspace_join_link, workspace:, created_by: create(:membership, :owner, workspace:).user)
+      member = signed_in_member
+
+      post workspace_join_path(workspace, token: link.plaintext_token)
+
+      expect(response).to redirect_to(code_of_conduct_path)
+      expect(workspace.memberships.where(user: member)).to be_empty
+    end
+
+    it "covers the operations area, which the onboarding gate leaves alone" do
+      require_code_of_conduct
+      sign_in(create(:user, :operator))
+
+      get operations_root_path
+
+      expect(response).to redirect_to(code_of_conduct_path)
+    end
+
+    it "comes before onboarding for someone who has done neither" do
+      require_code_of_conduct
+      allow(TenancyConfig).to receive(:none?).and_return(true)
+      signed_in_member(onboarded_at: nil)
+
+      get edit_settings_profile_path
+
+      expect(response).to redirect_to(code_of_conduct_path)
+    end
+
+    it "still lets them sign out" do
+      require_code_of_conduct
+      signed_in_member
+
+      delete session_path
+
+      expect(response).to redirect_to(new_session_path)
+    end
+
+    it "lets them through once they agree" do
+      require_code_of_conduct
+      signed_in_member
+      patch code_of_conduct_path
+
+      get edit_settings_profile_path
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "stops them again once the words have been revised since" do
+      require_code_of_conduct
+      signed_in_member(code_of_conduct_accepted_at: words_revised_on.in_time_zone - 1.day)
+
+      get edit_settings_profile_path
+
+      expect(response).to redirect_to(code_of_conduct_path)
+    end
+
+    it "leaves a visitor who isn't signed in alone" do
+      require_code_of_conduct
+
+      get new_session_path
+
+      expect(response).to have_http_status(:ok)
+    end
+  end
 end

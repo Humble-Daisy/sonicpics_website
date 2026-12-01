@@ -1,5 +1,6 @@
 class CodeOfConductsController < ApplicationController
   skip_onboarding_requirement
+  skip_before_action :require_code_of_conduct
   prepend_before_action { head :not_found unless Rails.configuration.x.code_of_conduct.required }
 
   # Until someone agrees, the app's navigation and banners lead nowhere, so the page stands alone.
