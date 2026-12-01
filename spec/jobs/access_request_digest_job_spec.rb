@@ -3,10 +3,6 @@ require "rails_helper"
 RSpec.describe AccessRequestDigestJob, type: :job do
   include ActionMailer::TestHelper
 
-  def configure_signup(access_requests: true)
-    allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(access_requests)
-  end
-
   def two_operators
     create_list(:user, 2, :operator)
   end
@@ -16,14 +12,14 @@ RSpec.describe AccessRequestDigestJob, type: :job do
   end
 
   it "sends nothing when there are no new requests" do
-    configure_signup
+    stub_access_requests
     two_operators
 
     expect { described_class.perform_now }.not_to have_enqueued_mail(AccessRequestMailer, :digest)
   end
 
   it "sends nothing when the feature is off" do
-    configure_signup(access_requests: false)
+    stub_access_requests(enabled: false)
     two_operators
     create_list(:access_request, 2)
 
@@ -31,7 +27,7 @@ RSpec.describe AccessRequestDigestJob, type: :job do
   end
 
   it "sends each operator one digest with the count" do
-    configure_signup
+    stub_access_requests
     two_operators
     create_list(:access_request, 3)
 
@@ -50,7 +46,7 @@ RSpec.describe AccessRequestDigestJob, type: :job do
   end
 
   it "counts a request once" do
-    configure_signup
+    stub_access_requests
     two_operators
     create_list(:access_request, 3)
     described_class.perform_now
@@ -59,7 +55,7 @@ RSpec.describe AccessRequestDigestJob, type: :job do
   end
 
   it "counts a request that arrives after the run on the next day" do
-    configure_signup
+    stub_access_requests
     two_operators
     create(:access_request)
     described_class.perform_now
@@ -70,7 +66,7 @@ RSpec.describe AccessRequestDigestJob, type: :job do
   end
 
   it "warns in the log, and still stamps, when no operator can be told" do
-    configure_signup
+    stub_access_requests
     two_operators.each { |user| Operatorship.find_by!(user: user).revoke! }
     request = create(:access_request)
     allow(Rails.logger).to receive(:warn).and_call_original
@@ -82,7 +78,7 @@ RSpec.describe AccessRequestDigestJob, type: :job do
   end
 
   it "writes no audit row when it stamps requests" do
-    configure_signup
+    stub_access_requests
     two_operators
     create(:access_request)
 
@@ -90,7 +86,7 @@ RSpec.describe AccessRequestDigestJob, type: :job do
   end
 
   it "skips a discarded operator" do
-    configure_signup
+    stub_access_requests
     _kept, discarded = two_operators
     Operatorship.find_by!(user: discarded).revoke!
     create(:access_request)
@@ -99,7 +95,7 @@ RSpec.describe AccessRequestDigestJob, type: :job do
   end
 
   it "skips a suspended operator" do
-    configure_signup
+    stub_access_requests
     active, suspended = two_operators
     suspended.update!(suspended_at: Time.current)
     create(:access_request)
@@ -111,7 +107,7 @@ RSpec.describe AccessRequestDigestJob, type: :job do
   end
 
   it "leaves decided requests out of the count" do
-    configure_signup
+    stub_access_requests
     operator, _other = two_operators
     create(:access_request).admit!(by: operator)
 
