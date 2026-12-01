@@ -4,13 +4,13 @@ require "rails_helper"
 
 # The self-serve undo end to end: nav entry, confirm dialog, both themes (#812).
 RSpec.describe "Settings — blocked senders", type: :system do
-  def create_inviter
+  def create_blocked_sender
     create(:user, first_name: "Dana", last_name: "Sender")
   end
 
   it "is reachable from the settings nav and lifts a block end to end" do
     user = create(:user)
-    inviter = create_inviter
+    inviter = create_blocked_sender
     workspace = create(:workspace)
     sign_in_via_form(user)
 
@@ -38,7 +38,7 @@ RSpec.describe "Settings — blocked senders", type: :system do
 
   it "passes axe in both themes with a block listed" do
     user = create(:user)
-    create(:invitation_block, inviter: create_inviter, email: user.email_address)
+    create(:invitation_block, inviter: create_blocked_sender, email: user.email_address)
     sign_in_via_form(user)
 
     visit settings_invitation_blocks_path
