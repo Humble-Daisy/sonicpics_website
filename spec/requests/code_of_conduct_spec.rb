@@ -37,10 +37,38 @@ RSpec.describe "The code of conduct", type: :request do
       expect(member.reload.code_of_conduct_accepted_at).to be_nil
     end
 
-    it "asks someone signed out to sign in" do
+    it "shows the words to a visitor who isn't signed in, with nothing to press" do
       require_code_of_conduct
 
       get code_of_conduct_path
+
+      expect(response).to have_http_status(:ok)
+      page = Capybara.string(response.body)
+      expect(page).to have_text(I18n.t("code_of_conduct.expected.heading"))
+      expect(page).to have_no_button(agree_label)
+      expect(page).to have_no_button(I18n.t("code_of_conducts.show.sign_out"))
+    end
+
+    it "is linked from the footer, so anyone can read it again" do
+      require_code_of_conduct
+
+      get new_session_path
+
+      footer = Capybara.string(response.body).find("footer")
+      expect(footer).to have_link(I18n.t("code_of_conducts.show.title"), href: code_of_conduct_path)
+    end
+
+    it "is not linked from the footer while the setting is off" do
+      get new_session_path
+
+      footer = Capybara.string(response.body).find("footer")
+      expect(footer).to have_no_link(I18n.t("code_of_conducts.show.title"))
+    end
+
+    it "does not let a visitor agree" do
+      require_code_of_conduct
+
+      patch code_of_conduct_path
 
       expect(response).to redirect_to(new_session_path)
     end

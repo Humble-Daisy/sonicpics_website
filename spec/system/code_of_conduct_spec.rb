@@ -16,4 +16,17 @@ RSpec.describe "Agreeing to the code of conduct", type: :system do
     expect(page).to have_text(I18n.t("code_of_conducts.update.agreed"))
     expect(member.reload.accepted_code_of_conduct?).to be(true)
   end
+
+  it "lets a visitor read the words on a phone, footer link and all, without sideways scrolling" do
+    allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
+
+    with_viewport(ResponsiveViewport::PHONE) do
+      visit code_of_conduct_path
+
+      expect(page).to have_css("footer a", text: I18n.t("code_of_conducts.show.title"))
+      widths = page.evaluate_script("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")
+      expect(widths.first).to be <= widths.last
+      expect(axe_clean_in_both_themes?).to be(true), axe_violations_in_both_themes.join("\n")
+    end
+  end
 end

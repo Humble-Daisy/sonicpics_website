@@ -34,7 +34,7 @@
   <p class="mt-4 text-text-body"><%= t("code_of_conduct.consequences.body", app_name: app_name) %></p>
   <p class="mt-4 text-text-body"><%= t("code_of_conduct.consequences.scope", app_name: app_name) %></p>
 
-  <% unless Current.user.accepted_code_of_conduct? %>
+  <% if agreement_owed? %>
     <div class="mt-10 flex flex-wrap items-center gap-4">
       <%= button_to t(".agree"), code_of_conduct_path, method: :patch, class: "btn-primary" %>
       <%= button_to t(".sign_out"), session_path, method: :delete, class: "btn-text" %>
