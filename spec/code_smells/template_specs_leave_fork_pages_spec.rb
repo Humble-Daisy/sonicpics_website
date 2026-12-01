@@ -2,8 +2,11 @@ require "rails_helper"
 
 # A fork rewrites its public pages, so a template spec that opens one breaks there.
 RSpec.describe "Template specs and fork-owned pages" do
-  let(:fork_page_visit) { /(?:\b(?:visit|get)\b\(?\s*|\bpath:\s*)(?:root_path|root_url|page_path|page_url|["']\/(?:about|privacy|contact)?["'])/ }
-  let(:fork_owned_specs) do
+  def fork_page_visit
+    /(?:\b(?:visit|get)\b\(?\s*|\bpath:\s*)(?:root_path|root_url|page_path|page_url|["']\/(?:about|privacy|contact)?["'])/
+  end
+
+  def fork_owned_specs
     File.readlines(Rails.root.join(".gitattributes"))
       .filter_map { |line| line[%r{\A(spec/\S+) merge=ours}, 1] }
   end
