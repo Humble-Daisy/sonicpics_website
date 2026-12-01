@@ -1,0 +1,150 @@
+require "rails_helper"
+
+RSpec.describe "The code of conduct", type: :request do
+  def require_code_of_conduct
+    allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
+  end
+
+  def signed_in_member(**attributes)
+    member = create(:user, **attributes)
+    sign_in(member)
+    member
+  end
+
+  def words_revised_on
+    User.code_of_conduct_revised_on
+  end
+
+  def agree_label
+    I18n.t("code_of_conducts.show.agree")
+  end
+
+  describe "the page" do
+    it "does not exist for a visitor while the setting is off" do
+      get code_of_conduct_path
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "does not exist, and records nothing, while the setting is off" do
+      member = signed_in_member
+
+      get code_of_conduct_path
+      expect(response).to have_http_status(:not_found)
+
+      patch code_of_conduct_path
+      expect(response).to have_http_status(:not_found)
+      expect(member.reload.code_of_conduct_accepted_at).to be_nil
+    end
+
+    it "asks someone signed out to sign in" do
+      require_code_of_conduct
+
+      get code_of_conduct_path
+
+      expect(response).to redirect_to(new_session_path)
+    end
+
+    it "shows the words, when they were last revised, and a button to agree" do
+      require_code_of_conduct
+      signed_in_member
+
+      get code_of_conduct_path
+
+      page = Capybara.string(response.body)
+      expect(page).to have_text(I18n.t("code_of_conduct.expected.heading"))
+      expect(page).to have_text(I18n.l(words_revised_on, format: :long))
+      expect(page).to have_button(agree_label)
+      expect(page).to have_button(I18n.t("code_of_conducts.show.sign_out"))
+    end
+
+    it "puts the app's name and its own nouns into the words" do
+      require_code_of_conduct
+      signed_in_member
+
+      get code_of_conduct_path
+
+      page = Capybara.string(response.body)
+      app_name = I18n.t("application.name")
+      expect(page).to have_text(I18n.t("code_of_conduct.intro", app_name:))
+      expect(page).to have_text(I18n.t("code_of_conduct.consequences.scope", app_name:, workspace: Vocabulary.tokens[:workspace]))
+    end
+
+    it "leaves out the app's navigation and banners until they agree, since none of it would work" do
+      require_code_of_conduct
+      signed_in_member
+
+      get code_of_conduct_path
+
+      expect(Capybara.string(response.body)).to have_no_button(I18n.t("navigation.sign_out"), exact: true)
+    end
+
+    it "reads a revised date a fork wrote without quotes" do
+      require_code_of_conduct
+      allow(I18n).to receive(:t).and_call_original
+      allow(I18n).to receive(:t).with("code_of_conduct.revised_on").and_return(Date.new(2026, 12, 15))
+      member = signed_in_member(code_of_conduct_accepted_at: Time.utc(2026, 12, 14))
+
+      get code_of_conduct_path
+
+      expect(response).to have_http_status(:ok)
+      expect(member.accepted_code_of_conduct?).to be(false)
+    end
+
+    it "loads for someone who hasn't finished onboarding" do
+      require_code_of_conduct
+      allow(TenancyConfig).to receive(:none?).and_return(true)
+      signed_in_member(onboarded_at: nil)
+
+      get code_of_conduct_path
+
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
+  describe "agreeing" do
+    it "records when, and goes on to the person's usual home with a thank-you" do
+      require_code_of_conduct
+      member = signed_in_member
+
+      freeze_time do
+        patch code_of_conduct_path
+
+        expect(member.reload.code_of_conduct_accepted_at).to eq(Time.current)
+      end
+      expect(response).to redirect_to(root_path)
+      expect(flash[:notice]).to eq(I18n.t("code_of_conducts.update.agreed"))
+    end
+
+    it "keeps the first date when someone agrees twice" do
+      require_code_of_conduct
+      first = words_revised_on.in_time_zone + 1.day
+      member = signed_in_member(code_of_conduct_accepted_at: first)
+
+      patch code_of_conduct_path
+
+      expect(member.reload.code_of_conduct_accepted_at).to eq(first)
+    end
+
+    it "shows the words without the button to someone who has agreed" do
+      require_code_of_conduct
+      signed_in_member(code_of_conduct_accepted_at: words_revised_on.in_time_zone)
+
+      get code_of_conduct_path
+
+      page = Capybara.string(response.body)
+      expect(page).to have_text(I18n.t("code_of_conduct.expected.heading"))
+      expect(page).to have_no_button(agree_label)
+    end
+
+    it "asks again once the words have been revised since" do
+      require_code_of_conduct
+      member = signed_in_member(code_of_conduct_accepted_at: words_revised_on.in_time_zone - 1.day)
+
+      get code_of_conduct_path
+
+      expect(Capybara.string(response.body)).to have_button(agree_label)
+      expect(member.accepted_code_of_conduct?).to be(false)
+    end
+  end
+end
