@@ -17,6 +17,11 @@ RSpec.describe "config/initializers/signup.rb" do
     load_initializer(mode: :invite_only, access_requests: false)
   end
 
+  def date_the_code_of_conduct(revised_on)
+    allow(I18n).to receive(:t).and_call_original
+    allow(I18n).to receive(:t).with("code_of_conduct.revised_on").and_return(revised_on)
+  end
+
   it "refuses access requests under open sign-up" do
     expect { load_initializer(mode: :open, access_requests: true) }
       .to raise_error(/ACCESS_REQUESTS=on requires SIGNUP_MODE=invite_only/)
@@ -32,19 +37,28 @@ RSpec.describe "config/initializers/signup.rb" do
 
   describe "the ACCESS_REQUESTS value, as deploy.yml delivers it" do
     it "enables for a bare YAML on, which arrives as \"true\"" do
-      expect(signup).to receive(:access_requests=).with(true)
+      allow(signup).to receive(:access_requests=)
+
       load_initializer(mode: :invite_only, access_requests: "true")
+
+      expect(signup).to have_received(:access_requests=).with(true)
     end
 
     it "enables for on in any case" do
-      expect(signup).to receive(:access_requests=).with(true)
+      allow(signup).to receive(:access_requests=)
+
       load_initializer(mode: :invite_only, access_requests: "ON")
+
+      expect(signup).to have_received(:access_requests=).with(true)
     end
 
-    it "disables for off, false or blank" do
-      [ "off", "False", "" ].each do |value|
-        expect(signup).to receive(:access_requests=).with(false)
+    [ "off", "False", "" ].each do |value|
+      it "disables for #{value.inspect}" do
+        allow(signup).to receive(:access_requests=)
+
         load_initializer(mode: :open, access_requests: value)
+
+        expect(signup).to have_received(:access_requests=).with(false)
       end
     end
 
@@ -55,17 +69,19 @@ RSpec.describe "config/initializers/signup.rb" do
   end
 
   describe "the CODE_OF_CONDUCT value, as deploy.yml delivers it" do
-    it "requires agreement for on or true, in any case" do
-      [ "ON", "true" ].each do |value|
-        expect(code_of_conduct).to receive(:required=).with(true)
+    [ "ON", "true" ].each do |value|
+      it "requires agreement for #{value.inspect}" do
         load_with_code_of_conduct(value)
+
+        expect(code_of_conduct).to have_received(:required=).with(true)
       end
     end
 
-    it "does not require it for off, false or blank" do
-      [ "off", "False", "" ].each do |value|
-        expect(code_of_conduct).to receive(:required=).with(false)
+    [ "off", "False", "" ].each do |value|
+      it "does not require it for #{value.inspect}" do
         load_with_code_of_conduct(value)
+
+        expect(code_of_conduct).to have_received(:required=).with(false)
       end
     end
 
@@ -74,18 +90,16 @@ RSpec.describe "config/initializers/signup.rb" do
         .to raise_error(/Invalid CODE_OF_CONDUCT: "maybe".*on, true, off, false/)
     end
 
-    it "refuses to boot with the setting on when the words carry no usable date" do
-      [ "soon", "" ].each do |revised_on|
-        allow(I18n).to receive(:t).and_call_original
-        allow(I18n).to receive(:t).with("code_of_conduct.revised_on").and_return(revised_on)
+    [ "soon", "" ].each do |revised_on|
+      it "refuses to boot with the setting on when revised_on is #{revised_on.inspect}" do
+        date_the_code_of_conduct(revised_on)
 
         expect { load_with_code_of_conduct("on") }.to raise_error(/code_of_conduct\.revised_on.*date/)
       end
     end
 
     it "boots with the setting off whatever the date says" do
-      allow(I18n).to receive(:t).and_call_original
-      allow(I18n).to receive(:t).with("code_of_conduct.revised_on").and_return("soon")
+      date_the_code_of_conduct("soon")
 
       expect { load_with_code_of_conduct("off") }.not_to raise_error
     end
