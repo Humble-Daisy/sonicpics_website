@@ -12,7 +12,7 @@ require "rails_helper"
 # orphaned the child, which kept the WAL lock, so every later run failed in
 # `create(:workspace)`.
 RSpec.describe TestDatabaseLockGuard do
-  let(:db_path) { "/tmp/probe-test.sqlite3" }
+  def db_path = "/tmp/probe-test.sqlite3"
 
   describe ".database_path" do
     it "names the plain runner's database" do
@@ -60,9 +60,10 @@ RSpec.describe TestDatabaseLockGuard do
     # failing closed on a tooling gap would be worse than the hazard.
     it "stays quiet when lsof is unavailable" do
       allow(described_class).to receive(:lsof_available?).and_return(false)
-      expect(described_class).not_to receive(:holder_pids)
+      allow(described_class).to receive(:holder_pids)
 
       expect { described_class.verify!(db_path) }.not_to raise_error
+      expect(described_class).not_to have_received(:holder_pids)
     end
 
     it "ignores this process's own hold on the file" do
