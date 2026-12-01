@@ -1,12 +1,6 @@
 require "rails_helper"
 
 RSpec.describe "User menu", type: :request do
-  def sign_in_new_user(**attributes)
-    user = create(:user, **attributes)
-    sign_in(user)
-    user
-  end
-
   describe "authenticated user" do
     it "renders the user menu trigger with avatar initials" do
       sign_in_new_user(first_name: "Jane", last_name: "Doe")
