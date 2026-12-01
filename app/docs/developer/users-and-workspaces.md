@@ -1,7 +1,7 @@
 ---
 title: Users and Workspaces
 description: The three levels everything belongs to — a person (User), their own workspace, and an organization's workspace — and the words every fork uses for them
-keywords: identity user workspace tenant membership role current-workspace personal organization account tiers switcher WORKSPACE_ON_SIGNUP
+keywords: identity user workspace tenant membership role current-workspace personal organization account tiers switcher WORKSPACE_ON_SIGNUP access requests ACCESS_REQUESTS code of conduct CODE_OF_CONDUCT agree terms
 ---
 
 # Users and Workspaces
@@ -95,6 +95,45 @@ strangers out, and a form anyone can reach changes that promise.
   sets the time (default `every day at 9am`).
 - **Requests are deleted 180 days after their decision** by a daily job; an
   undecided request is deleted 180 days after it was made.
+
+## Code of conduct
+
+An app can ask everyone who signs in to agree to its code of conduct before
+they use it. Set `CODE_OF_CONDUCT: "on"` under `env.clear` in
+`config/deploy.yml`. It is off by default, and while it is off nobody is asked
+anything and `/code-of-conduct` returns 404.
+
+With it on, a signed-in person who hasn't agreed is sent to `/code-of-conduct`
+from every page, however they signed in. The page shows the words, the date
+they were last revised, an "I agree" button and "Sign out instead", without the
+app's navigation. Agreeing records the time on the person's account and takes
+them to their usual home. They can read the words again at the same address
+afterwards.
+
+- **Make the words yours before you turn it on.** They live in
+  `config/locales/en/code_of_conduct.en.yml`. The default is short and general,
+  and it tells people to report to "the people who run" the app without saying
+  how to reach them: add that. The app's name and the word for a workspace are
+  filled in for you.
+- **Change `revised_on` when you change the words.** It is the date at the top
+  of the same file. Everyone who agreed before that date is asked again the
+  next time they open a page.
+- **A revision counts by the day.** Someone who agrees earlier on the day you
+  revise the words is not asked again. Deploy a revision before people start
+  their day, or date it for tomorrow.
+- **The app refuses to boot with the setting on and a `revised_on` that is
+  missing, blank or not a date.** The message names the key.
+- **Only four things stay reachable before someone agrees:** the page itself,
+  signing out, confirming an email address, and asking for a fresh confirmation
+  email. A form submission is redirected to the page without being acted on,
+  and a request that isn't for a page gets 403.
+- **It runs ahead of onboarding.** Under the `none` preset a new person agrees
+  first and then starts the [onboarding wizard](/docs/developer/onboarding).
+- **One timestamp, no history.** The app keeps `users.code_of_conduct_accepted_at`
+  and nothing else: no record of which wording someone agreed to, and no
+  operator page listing who has agreed.
+- **People who aren't signed in are never asked.** Public pages stay open to
+  visitors.
 
 ## For forks
 
