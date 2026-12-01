@@ -81,7 +81,7 @@ RSpec.describe InvitationBlock, type: :model do
 
         raced = true
         described_class.insert_all!([ { inviter_id: inviter.id, email: email,
-                                        created_at: Time.current, updated_at: Time.current } ])
+                                        created_at: 1.day.ago, updated_at: 1.day.ago } ])
       end
 
       ActiveSupport::Notifications.subscribed(commit_rival, "sql.active_record") { yield }
@@ -105,6 +105,8 @@ RSpec.describe InvitationBlock, type: :model do
       end
 
       expect(block).to eq(described_class.find_by(inviter: inviter, email: "raced@example.com"))
+      # The rival's backdated row: proves the race fired rather than a plain create.
+      expect(block.created_at).to be < 1.hour.ago
     end
 
     # Stubbed: find_or_create_by! rescues a real index collision itself, so no race reaches this arm.
