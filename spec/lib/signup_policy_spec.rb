@@ -1,10 +1,6 @@
 require "rails_helper"
 
 RSpec.describe SignupPolicy do
-  def stub_signup_mode(mode)
-    allow(Rails.configuration.x.signup).to receive(:mode).and_return(mode)
-  end
-
   def open_join_link
     permit_open_join_links
     workspace = create(:workspace, personal: false, join_policy: "open_link")
