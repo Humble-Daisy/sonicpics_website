@@ -101,9 +101,6 @@ RSpec.describe "Docs (markdowndocs gem)", type: :system do
       expect(page).to have_link("Notifications")
       expect(page).to have_link("Welcome")
 
-      # Located by placeholder: the control's accessible name is an `aria-label`
-      # (UI::SearchInputComponent), which Capybara only matches with
-      # `enable_aria_label`, and that is not set for this suite.
       fill_in I18n.t("markdowndocs.search_placeholder"), with: "timezone"
 
       # Order is load-bearing. The non-matching card is asserted FIRST because

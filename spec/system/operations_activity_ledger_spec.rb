@@ -62,10 +62,7 @@ RSpec.describe "Operations activity ledger", type: :system do
            from: I18n.l(from, format: :ledger_short), to: I18n.l(to, format: :ledger_day))
   end
 
-  # Addressed by its own id. The combobox's text input used to carry neither id
-  # nor name — both landed on the wrapper and the hidden field — so this had to
-  # reach it by accessible name, which only works with Capybara.enable_aria_label
-  # (which this suite does not set). The component now derives `<wrapper>-input`.
+  # The component derives the text input's id as `<wrapper>-input`.
   def workspace_combobox
     find_field("workspace-input")
   end

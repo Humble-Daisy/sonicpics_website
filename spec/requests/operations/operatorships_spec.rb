@@ -20,21 +20,16 @@ RSpec.describe "Operations operatorships", type: :request do
     expect(html).to have_text(second.email_address)
   end
 
-  # The roster's whole job is who-granted-what-when, so N identically-named
-  # "Revoke" buttons need distinct accessible names — the same precedent
-  # (settings/sessions, settings/passkeys) this view already cites for its
-  # button classes carries an aria-label too. Capybara's
-  # has_button? aria-label matching needs Capybara.enable_aria_label, which
-  # this suite doesn't set (see spec/system/docs_spec.rb) — Nokogiri directly,
-  # matching spec/requests/settings/passkeys_spec.rb's own aria-label assertion.
+  # Identically labelled "Revoke" buttons need distinct accessible names.
   it "gives each Revoke button a name distinguishing which operator it revokes" do
     second = create(:user, first_name: "Sam", last_name: "Second")
     Operatorship.grant!(user: second)
 
     get operations_operatorships_path
-    doc = Nokogiri::HTML(response.body)
-    expect(doc.at_css('[aria-label="Revoke Opal Operator\'s operator access"]')).to be_present
-    expect(doc.at_css('[aria-label="Revoke Sam Second\'s operator access"]')).to be_present
+
+    html = Capybara.string(response.body)
+    expect(html).to have_button("Revoke Opal Operator's operator access")
+    expect(html).to have_button("Revoke Sam Second's operator access")
   end
 
   # The machine-readable <time datetime="...iso8601"> mirrors

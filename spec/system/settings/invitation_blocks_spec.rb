@@ -19,7 +19,6 @@ RSpec.describe "Settings — blocked senders", type: :system do
     click_link I18n.t("settings.sidebar.items.invitation_blocks")
 
     expect(page).to have_text("Dana Sender")
-    # By visible text (no enable_aria_label); the closed dialog's twin is not visible.
     click_button I18n.t("settings.invitation_blocks.index.allow_button")
     within("dialog[open]") do
       click_button I18n.t("settings.invitation_blocks.index.allow_button")
