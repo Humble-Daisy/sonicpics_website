@@ -1,10 +1,6 @@
 require "rails_helper"
 
 RSpec.describe "OmniAuth Callbacks", type: :request do
-  def configure_signup_mode(mode = :open)
-    allow(Rails.configuration.x.signup).to receive(:mode).and_return(mode)
-  end
-
   def sign_in_as(user)
     sign_in(user)
     user
@@ -30,7 +26,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   describe "Google OAuth" do
     context "new user" do
       it "creates a user and authentication" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_default_google_auth
 
         expect {
@@ -40,7 +36,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "signs in the user" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_default_google_auth
 
         get "/auth/google_oauth2/callback"
@@ -49,7 +45,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "leaves exactly one welcome notification on the new account" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_default_google_auth
 
         get "/auth/google_oauth2/callback"
@@ -62,7 +58,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
     context "existing user with matching email and verified email auth" do
       it "links the OAuth provider to existing user" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_default_google_auth
         user = create(:user, email_address: "oauth@example.com")
 
@@ -74,7 +70,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does not welcome a pre-existing user attaching a provider" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_default_google_auth
         user = create(:user, email_address: "oauth@example.com")
 
@@ -99,7 +95,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "links the provider to the current user" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       user = signed_in_user_presenting_github
 
       expect {
@@ -108,7 +104,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "does not create a new user" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       signed_in_user_presenting_github
 
       expect {
@@ -117,7 +113,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "redirects to connected accounts" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       signed_in_user_presenting_github
 
       get "/auth/github/callback"
@@ -130,7 +126,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   # OmniauthFailuresController#show (#1007).
   describe "OAuth failure" do
     it "redirects with error" do
-      configure_signup_mode
+      stub_signup_mode(:open)
 
       get "/auth/failure", params: { message: "invalid_credentials" }
 
@@ -140,7 +136,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
   describe "existing OAuth login updates tokens" do
     it "updates the OAuth token on re-login" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_google_auth(
         uid: "returning-123",
         info: { email: "returning@example.com", first_name: "Return", last_name: "User" },
@@ -162,7 +158,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
   describe "existing OAuth login for a suspended user" do
     it "refuses sign-in with the suspended alert" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_google_auth(
         uid: "suspended-oauth-123",
         info: { email: "suspended-oauth@example.com", first_name: "Sus", last_name: "Pended" },
@@ -183,7 +179,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     it "attaches no provider, accepts no invitation, and shows the suspended alert" do
       create(:user, :suspended, email_address: "held-oauth@example.com")
       invitation = create(:invitation, email: "held-oauth@example.com")
-      configure_signup_mode(:invite_only)
+      stub_signup_mode(:invite_only)
       mock_google_auth(
         uid: "held-oauth-new",
         info: { email: "held-oauth@example.com", first_name: "Held", last_name: "User", email_verified: true },
@@ -202,7 +198,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
   describe "OAuth does not link to unverified email accounts" do
     it "does not link the OAuth account to the unverified user" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_google_auth(
         uid: "new-oauth-123",
         info: { email: "unverified@example.com", first_name: "Evil", last_name: "User" },
@@ -226,7 +222,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "redirects with helpful message instead of crashing" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_collision_auth
       create(:user, :unverified_email, email_address: "existing@example.com")
 
@@ -236,7 +232,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "does not create a duplicate user" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_collision_auth
       create(:user, :unverified_email, email_address: "existing@example.com")
 
@@ -248,7 +244,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
   describe "OAuth creates user without a password" do
     it "creates a passwordless user" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_google_auth(
         uid: "passwordless-oauth-123",
         info: { email: "passwordless@example.com", first_name: "No", last_name: "Pass" },
@@ -265,7 +261,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
   describe "OAuth with missing last_name falls back to 'User'" do
     it "falls back to 'User' for blank last_name and blank name" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_google_auth(
         uid: "no-last-name-456",
         info: { email: "nolastname@example.com", first_name: "Only", last_name: "", name: "" },
@@ -282,7 +278,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
   describe "OAuth with missing name fields" do
     it "falls back to defaults for missing name" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_google_auth(
         uid: "no-name-123",
         info: { email: "noname@example.com", first_name: nil, last_name: "Smith", name: "" },
@@ -313,7 +309,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "enqueues a fresh verification email" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_pending_google_auth
       user_with_pending_google
 
@@ -323,7 +319,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "refuses to sign in (does NOT create a session)" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_pending_google_auth
       user_with_pending_google
 
@@ -335,7 +331,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
     context "when the user is signed in as the rightful owner" do
       it "redirects to connected accounts (not new_session_path)" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_pending_google_auth
         sign_in(user_with_pending_google)
 
@@ -345,7 +341,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "still sends a fresh verification email" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_pending_google_auth
         sign_in(user_with_pending_google)
 
@@ -376,7 +372,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "preserves the original email on the pending row (does not adopt the new OAuth email)" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_updated_email_google_auth
       dean_pending = signed_in_with_pending_google
 
@@ -386,7 +382,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "references the original email in the flash notice" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_updated_email_google_auth
       signed_in_with_pending_google
 
@@ -412,7 +408,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "does NOT enqueue a verification email to Alice" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_alice_pending_google_auth
       eve_signed_in_against_alices_pending_google
 
@@ -422,7 +418,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "redirects Eve with a collision alert (not pending_resent)" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_alice_pending_google_auth
       eve_signed_in_against_alices_pending_google
 
@@ -447,7 +443,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
   describe "cross-user collision" do
     it "does not transfer Alice's auth to Eve" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_shared_uid_google_auth
       alice = alice_linked_while_eve_signs_in
 
@@ -457,7 +453,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "redirects Eve with collision_other_user alert" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_shared_uid_google_auth
       alice_linked_while_eve_signs_in
 
@@ -479,7 +475,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "enqueues a collision_alert email to the legitimate owner" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_shared_uid_google_auth
       alice = alice_linked_while_eve_signs_in(first_name: "Alice")
 
@@ -489,7 +485,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "drops further alerts to the same recipient once the per-recipient cap is hit" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_shared_uid_google_auth
       alice_linked_while_eve_signs_in(first_name: "Alice")
       EmailRecipientThrottle::CAP.times { get "/auth/google_oauth2/callback" }
@@ -512,7 +508,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "creates the auth with the canonical 'google' provider value" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_strategy_default_google_auth
       user = sign_in_as(create(:user, :no_authentications, email_address: "rachel@example.com"))
 
@@ -524,7 +520,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "redirects to connected accounts (auto-verified path: emails match)" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_strategy_default_google_auth
       sign_in(create(:user, :no_authentications, email_address: "rachel@example.com"))
 
@@ -550,7 +546,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "creates the auth as verified immediately" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_matching_email_google_auth
         user = signed_in_alice
 
@@ -561,7 +557,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "redirects to connected accounts with linked notice" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_matching_email_google_auth
         signed_in_alice
 
@@ -582,7 +578,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "creates the auth as pending (verified_at nil)" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_differing_email_google_auth
         user = signed_in_alice
 
@@ -593,7 +589,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "captures the OAuth email on the auth row" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_differing_email_google_auth
         user = signed_in_alice
 
@@ -604,7 +600,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "enqueues the verification email" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_differing_email_google_auth
         signed_in_alice
 
@@ -614,7 +610,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "redirects to connected accounts with pending banner flash" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_differing_email_google_auth
         signed_in_alice
 
@@ -638,7 +634,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does not create a second authentication" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_different_uid_google_auth
         user = signed_in_alice_with_google
 
@@ -648,7 +644,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "redirects with already_linked alert" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_different_uid_google_auth
         signed_in_alice_with_google
 
@@ -660,7 +656,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
     context "when OAuth email matches user's primary email with different case" do
       it "auto-verifies (case-insensitive comparison)" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_google_auth(
           uid: "google-case-1",
           info: { email: "Alice@Home.com", name: "Alice" },
@@ -683,7 +679,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "auto-verifies (NFC-normalized comparison via EmailNormalizer)" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_google_auth(
           uid: "google-unicode-1",
           info: { email: nfd_email, name: "Café User" },
@@ -705,7 +701,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does not create an authentication" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_missing_email_google_auth
         signed_in_alice
 
@@ -715,7 +711,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does not enqueue any mail" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_missing_email_google_auth
         signed_in_alice
 
@@ -725,7 +721,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "redirects with linking_failed alert" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_missing_email_google_auth
         signed_in_alice
 
@@ -753,7 +749,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "alerts about the pending link with the affected email (not 'already linked')" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_other_account_google_auth
       signed_in_carol_with_pending_google
 
@@ -763,7 +759,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "does not create a new authentication" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_other_account_google_auth
       user = signed_in_carol_with_pending_google
 
@@ -786,7 +782,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "does not raise and creates a verified google authentication" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_production_style_google_auth
       user = sign_in_as(create(:user, :no_authentications, email_address: "carol@home.com"))
 
@@ -796,7 +792,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "redirects to connected accounts with linked notice (Google, not Google Oauth2)" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_production_style_google_auth
       sign_in(create(:user, :no_authentications, email_address: "carol@home.com"))
 
@@ -820,7 +816,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does NOT auto-verify the new authentication (creates as pending)" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_unverified_linker_google_auth
         user = signed_in_linker
 
@@ -833,7 +829,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "sends a verification email" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_unverified_linker_google_auth
         signed_in_linker
 
@@ -843,7 +839,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "redirects to connected accounts with the pending notice (not the linked notice)" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_unverified_linker_google_auth
         signed_in_linker
 
@@ -863,7 +859,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "creates the user but with a pending (not auto-verified) authentication" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_unverified_newbie_google_auth
 
         expect {
@@ -876,7 +872,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "sends a verification email" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_unverified_newbie_google_auth
 
         expect {
@@ -885,7 +881,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does NOT sign the user in (redirects to sign-in, not root)" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_unverified_newbie_google_auth
 
         get "/auth/google_oauth2/callback"
@@ -902,7 +898,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does NOT link the new Google authentication to the victim's account" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_attacker_google_auth
         victim = create(:user, email_address: "victim@example.com")
 
@@ -912,7 +908,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does NOT create any authentication" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_attacker_google_auth
         create(:user, email_address: "victim@example.com")
 
@@ -922,7 +918,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does NOT create a new user (User uniqueness on email_address blocks the create)" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_attacker_google_auth
         create(:user, email_address: "victim@example.com")
 
@@ -932,7 +928,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "redirects to sign-in with a generic linking-failed alert (does not leak that the email exists)" do
-        configure_signup_mode
+        stub_signup_mode(:open)
         mock_attacker_google_auth
         create(:user, email_address: "victim@example.com")
 
@@ -948,7 +944,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     # Sanity: when the provider explicitly affirms verification, behavior is
     # unchanged from the pre-gate path (auto-verify, sign in).
     it "creates the user with an auto-verified authentication and signs them in" do
-      configure_signup_mode
+      stub_signup_mode(:open)
       mock_google_auth(
         uid: "verified-google-uid",
         info: { email: "verified@example.com", first_name: "Veri", last_name: "Fied", email_verified: true }
@@ -981,7 +977,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
     context "when SIGNUP_MODE is :invite_only with no token (Branch 3, new user)" do
       it "redirects with 303 and creates no User or Authentication" do
-        configure_signup_mode(:invite_only)
+        stub_signup_mode(:invite_only)
         mock_gate_test_google_auth
 
         expect {
@@ -997,7 +993,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
     context "when SIGNUP_MODE is :invite_only with a valid invitation token in session (Branch 3, allowed)" do
       it "creates a new user via OAuth and signs in" do
-        configure_signup_mode(:invite_only)
+        stub_signup_mode(:invite_only)
         mock_gate_test_google_auth
         invitation = create(:invitation, email: "newuser@example.com")
         post accept_invitation_path(token: invitation.token)
@@ -1019,7 +1015,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "creates the user, accepts the invitation, and adds workspace membership" do
-        configure_signup_mode(:invite_only)
+        stub_signup_mode(:invite_only)
         mock_invited_verified_google_auth
         workspace = create(:workspace)
         invitation = park_invitation(workspace, "newoauth@example.com")
@@ -1035,7 +1031,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "signs the user in" do
-        configure_signup_mode(:invite_only)
+        stub_signup_mode(:invite_only)
         mock_invited_verified_google_auth
         park_invitation(create(:workspace), "newoauth@example.com")
 
@@ -1055,7 +1051,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "creates the user and a pending Authentication" do
-        configure_signup_mode(:invite_only)
+        stub_signup_mode(:invite_only)
         mock_invited_unverified_google_auth
         park_invitation(create(:workspace), "unverified@example.com")
 
@@ -1065,7 +1061,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "persists the invitation token on the pending Authentication" do
-        configure_signup_mode(:invite_only)
+        stub_signup_mode(:invite_only)
         mock_invited_unverified_google_auth
         invitation = park_invitation(create(:workspace), "unverified@example.com")
 
@@ -1078,7 +1074,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does NOT consume the invitation yet (deferred to verification)" do
-        configure_signup_mode(:invite_only)
+        stub_signup_mode(:invite_only)
         mock_invited_unverified_google_auth
         invitation = park_invitation(create(:workspace), "unverified@example.com")
 
@@ -1089,7 +1085,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "clears the session token after persisting onto the Authentication" do
-        configure_signup_mode(:invite_only)
+        stub_signup_mode(:invite_only)
         mock_invited_unverified_google_auth
         park_invitation(create(:workspace), "unverified@example.com")
 
@@ -1099,7 +1095,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does NOT sign the user in (verification still required)" do
-        configure_signup_mode(:invite_only)
+        stub_signup_mode(:invite_only)
         mock_invited_unverified_google_auth
         park_invitation(create(:workspace), "unverified@example.com")
 
@@ -1111,7 +1107,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
     context "when SIGNUP_MODE is :invite_only and an existing user signs in via OAuth (Branch 1)" do
       it "signs in the existing user without creating a new one" do
-        configure_signup_mode(:invite_only)
+        stub_signup_mode(:invite_only)
         user = create(:user, :no_authentications)
         user.authentications.create!(provider: "google", uid: "existing-gate-uid", verified_at: Time.current)
         mock_google_auth(
@@ -1144,7 +1140,7 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     def configure_open_link_joins
       allow(Rails.configuration.x.signup).to receive(:permitted_join_strategies)
         .and_return([ :invite, :open_link ])
-      configure_signup_mode(:open)
+      stub_signup_mode(:open)
     end
 
     def mock_join_google_auth
