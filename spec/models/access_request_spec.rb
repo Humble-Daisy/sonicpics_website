@@ -1,10 +1,6 @@
 require "rails_helper"
 
 RSpec.describe AccessRequest do
-  def configure_signup(access_requests: true)
-    allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(access_requests)
-  end
-
   describe ".request!" do
     # A rival writes right after the uniqueness validation reads (its "Pluck"), so only the index refuses.
     def with_rival_request_after_validation(email_address)
@@ -66,7 +62,7 @@ RSpec.describe AccessRequest do
 
   describe ".admitted?" do
     it "is true for an admitted address in any case or padding" do
-      configure_signup
+      stub_access_requests
       described_class.request!(" Pat@Example.COM ")
       described_class.sole.admit!(by: create(:user))
 
@@ -75,27 +71,27 @@ RSpec.describe AccessRequest do
     end
 
     it "is false for a pending address" do
-      configure_signup
+      stub_access_requests
       create(:access_request, email_address: "wait@example.com")
 
       expect(described_class.admitted?("wait@example.com")).to be(false)
     end
 
     it "is false for a declined address" do
-      configure_signup
+      stub_access_requests
       create(:access_request, email_address: "no@example.com").decline!(by: create(:user))
 
       expect(described_class.admitted?("no@example.com")).to be(false)
     end
 
     it "is false for an unknown address" do
-      configure_signup
+      stub_access_requests
 
       expect(described_class.admitted?("who@example.com")).to be(false)
     end
 
     it "is false once the setting is off" do
-      configure_signup(access_requests: false)
+      stub_access_requests(enabled: false)
       create(:access_request, email_address: "pat@example.com").admit!(by: create(:user))
 
       expect(described_class.admitted?("pat@example.com")).to be(false)
