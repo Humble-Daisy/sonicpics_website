@@ -6,11 +6,12 @@ require "rails_helper"
 # the allowlist it enforces — :none must be accepted alongside :personal and
 # :shared — by reading the source of truth (the initializer file itself).
 RSpec.describe "config/initializers/tenancy.rb" do
-  let(:source) { Rails.root.join("config/initializers/tenancy.rb").read }
-
   describe "valid_onboarding allowlist" do
     it "accepts :none in addition to :personal and :shared" do
+      source = Rails.root.join("config/initializers/tenancy.rb").read
+
       line = source.lines.find { |l| l.include?("valid_onboarding =") }
+
       expect(line).to include(":none")
       expect(line).to include(":personal")
       expect(line).to include(":shared")
