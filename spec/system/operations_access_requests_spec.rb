@@ -3,15 +3,9 @@
 require "rails_helper"
 
 RSpec.describe "Operations access requests", type: :system do
-  let(:operator) { create(:user, :operator) }
-
-  before do
-    allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only)
-    allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(true)
-    sign_in_via_form(operator)
-  end
-
   it "admits a request from the list, which then reads Admitted, AAA in both themes" do
+    configure_invite_only_signup
+    sign_in_via_form(create(:user, :operator))
     create(:access_request, email_address: "hopeful@example.com", note: "I run the book club.")
 
     visit operations_workspaces_path
