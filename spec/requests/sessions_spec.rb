@@ -97,7 +97,7 @@ RSpec.describe "Sessions", type: :request do
 
         expect(response).to have_http_status(:unprocessable_content)
         page = Capybara.string(response.body)
-        expect(page).to have_css("h1", text: I18n.t("sessions.new.title"))
+        expect(page).to have_selector(:element, "h1", text: I18n.t("sessions.new.title"))
         expect(page).to have_css("[data-slot='error-summary']", text: I18n.t("sessions.create.failure"))
         expect(page).to have_field(I18n.t("sessions.new.email_label"), with: user.email_address, readonly: true)
         expect(page.find_field(I18n.t("sessions.passwords.new.password_label"), type: "password").value).to be_blank

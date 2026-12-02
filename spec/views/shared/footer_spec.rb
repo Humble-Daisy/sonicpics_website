@@ -11,7 +11,7 @@ RSpec.describe "shared/_footer", type: :view do
     it "renders the site logo link to root" do
       render "shared/footer"
 
-      expect(rendered).to have_css("a[href='/']")
+      expect(rendered).to have_link(href: "/")
     end
 
     it "renders a centered copyright row with the current year" do
