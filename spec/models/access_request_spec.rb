@@ -1,11 +1,20 @@
 require "rails_helper"
 
 RSpec.describe AccessRequest do
-  let(:operator) { create(:user) }
-
-  before { allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(true) }
-
   describe ".request!" do
+    # A rival writes right after the uniqueness validation reads (its "Pluck"), so only the index refuses.
+    def with_rival_request_after_validation(email_address)
+      raced = false
+      write_rival = lambda do |*, payload|
+        next if raced || payload[:name] != "AccessRequest Pluck"
+
+        raced = true
+        described_class.insert_all!([ { email_address: email_address, created_at: Time.current, updated_at: Time.current } ])
+      end
+
+      ActiveSupport::Notifications.subscribed(write_rival, "sql.active_record") { yield }
+    end
+
     it "stores the address normalized, with the note" do
       described_class.request!(" Pat@Example.COM ", note: "Hello")
 
@@ -31,9 +40,12 @@ RSpec.describe AccessRequest do
     end
 
     it "swallows a lost uniqueness race" do
-      allow(described_class).to receive(:create!).and_raise(ActiveRecord::RecordNotUnique)
+      with_rival_request_after_validation("pat@example.com") do
+        expect { described_class.request!("pat@example.com") }.not_to raise_error
+      end
 
-      expect { described_class.request!("pat@example.com") }.not_to raise_error
+      # The rival shares the save's savepoint, so no row at all proves the insert was refused.
+      expect(described_class.count).to eq(0)
     end
 
     it "writes no ActivityLog" do
@@ -50,34 +62,47 @@ RSpec.describe AccessRequest do
 
   describe ".admitted?" do
     it "is true for an admitted address in any case or padding" do
+      stub_access_requests
       described_class.request!(" Pat@Example.COM ")
-      described_class.sole.admit!(by: operator)
+      described_class.sole.admit!(by: create(:user))
 
       expect(described_class.admitted?("pat@example.com")).to be(true)
       expect(described_class.admitted?(" PAT@example.com ")).to be(true)
     end
 
-    it "is false for a pending, declined or unknown address" do
+    it "is false for a pending address" do
+      stub_access_requests
       create(:access_request, email_address: "wait@example.com")
-      create(:access_request, email_address: "no@example.com").decline!(by: operator)
 
       expect(described_class.admitted?("wait@example.com")).to be(false)
+    end
+
+    it "is false for a declined address" do
+      stub_access_requests
+      create(:access_request, email_address: "no@example.com").decline!(by: create(:user))
+
       expect(described_class.admitted?("no@example.com")).to be(false)
+    end
+
+    it "is false for an unknown address" do
+      stub_access_requests
+
       expect(described_class.admitted?("who@example.com")).to be(false)
     end
 
     it "is false once the setting is off" do
-      create(:access_request, email_address: "pat@example.com").admit!(by: operator)
-      allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(false)
+      stub_access_requests(enabled: false)
+      create(:access_request, email_address: "pat@example.com").admit!(by: create(:user))
 
       expect(described_class.admitted?("pat@example.com")).to be(false)
     end
   end
 
   describe "#admit! and #decline!" do
-    let(:request) { create(:access_request) }
-
     it "admit! stamps the time and the operator" do
+      request = create(:access_request)
+      operator = create(:user)
+
       expect(request.admit!(by: operator)).to be(true)
 
       expect(request.reload).to have_attributes(admitted_by: operator, declined_at: nil)
@@ -85,6 +110,8 @@ RSpec.describe AccessRequest do
     end
 
     it "a second admit! returns false and keeps the first admitted_at" do
+      request = create(:access_request)
+      operator = create(:user)
       request.admit!(by: operator)
       first = request.reload.admitted_at
 
@@ -95,6 +122,9 @@ RSpec.describe AccessRequest do
     end
 
     it "decline! stamps the time and returns false when already decided" do
+      request = create(:access_request)
+      operator = create(:user)
+
       expect(request.decline!(by: operator)).to be(true)
       expect(request.reload.declined_at).to be_present
       expect(request.decline!(by: operator)).to be(false)
@@ -102,7 +132,9 @@ RSpec.describe AccessRequest do
     end
 
     it "writes exactly one admin-visible instance-level ActivityLog on admit!" do
-      request && operator
+      request = create(:access_request)
+      operator = create(:user)
+
       expect { request.admit!(by: operator) }.to change(ActivityLog, :count).by(1)
 
       expect(ActivityLog.last).to have_attributes(
@@ -111,11 +143,14 @@ RSpec.describe AccessRequest do
     end
 
     it "writes none on creation" do
-      expect { request }.not_to change(ActivityLog, :count)
+      expect { create(:access_request) }.not_to change(ActivityLog, :count)
     end
 
     it "nullifies admitted_by when the operator is deleted" do
+      request = create(:access_request)
+      operator = create(:user)
       request.admit!(by: operator)
+
       operator.destroy!
 
       expect(request.reload.admitted_by_id).to be_nil
@@ -123,20 +158,37 @@ RSpec.describe AccessRequest do
   end
 
   describe "scopes" do
-    it "pending excludes decided; undigested also excludes digested; stale is older than 180 days" do
-      pending_row = create(:access_request)
-      digested = create(:access_request, digested_at: Time.current)
-      admitted = create(:access_request).tap { |r| r.admit!(by: operator) }
-      declined = create(:access_request).tap { |r| r.decline!(by: operator) }
-      old = create(:access_request, created_at: 181.days.ago)
+    def one_request_of_each_state
+      operator = create(:user)
+      {
+        pending: create(:access_request),
+        digested: create(:access_request, digested_at: Time.current),
+        admitted: create(:access_request).tap { |r| r.admit!(by: operator) },
+        declined: create(:access_request).tap { |r| r.decline!(by: operator) },
+        old: create(:access_request, created_at: 181.days.ago)
+      }
+    end
 
-      expect(described_class.pending).to contain_exactly(pending_row, digested, old)
-      expect(described_class.undigested).to contain_exactly(pending_row, old)
-      expect(described_class.stale).to contain_exactly(old)
-      expect([ admitted, declined ]).to all(be_persisted)
+    it "pending excludes decided requests" do
+      requests = one_request_of_each_state
+
+      expect(described_class.pending).to contain_exactly(*requests.values_at(:pending, :digested, :old))
+    end
+
+    it "undigested also excludes digested requests" do
+      requests = one_request_of_each_state
+
+      expect(described_class.undigested).to contain_exactly(*requests.values_at(:pending, :old))
+    end
+
+    it "stale is older than 180 days" do
+      requests = one_request_of_each_state
+
+      expect(described_class.stale).to contain_exactly(requests[:old])
     end
 
     it "pending_first lists pending rows newest first, then decided rows newest first" do
+      operator = create(:user)
       old_pending = create(:access_request, created_at: 2.days.ago)
       new_decided = create(:access_request, created_at: 1.minute.ago).tap { |r| r.admit!(by: operator) }
       old_decided = create(:access_request, created_at: 3.days.ago).tap { |r| r.decline!(by: operator) }
@@ -147,10 +199,24 @@ RSpec.describe AccessRequest do
   end
 
   describe "#decided?" do
-    it "is true once admitted or declined, false while pending" do
+    it "is false while pending" do
       expect(create(:access_request)).not_to be_decided
-      expect(create(:access_request).tap { |r| r.admit!(by: operator) }).to be_decided
-      expect(create(:access_request).tap { |r| r.decline!(by: operator) }).to be_decided
+    end
+
+    it "is true once admitted" do
+      request = create(:access_request)
+
+      request.admit!(by: create(:user))
+
+      expect(request).to be_decided
+    end
+
+    it "is true once declined" do
+      request = create(:access_request)
+
+      request.decline!(by: create(:user))
+
+      expect(request).to be_decided
     end
   end
 end

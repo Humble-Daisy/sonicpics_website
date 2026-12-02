@@ -147,8 +147,8 @@ RSpec.describe "Mutating controller actions authorize or are allow-listed" do
 
   # The lint must be able to fail — prove the detector against fixtures.
   describe "the detector itself" do
-    let(:authorized_source) do
-      <<~RUBY
+    it "passes an action that calls authorize" do
+      authorized_source = <<~RUBY
         class ThingsController < ApplicationController
           def destroy
             @thing = @workspace.things.find(params[:id])
@@ -157,20 +157,24 @@ RSpec.describe "Mutating controller actions authorize or are allow-listed" do
           end
         end
       RUBY
+
+      expect(AuthorizationAudit.action_authorized?(authorized_source, "destroy")).to be(true)
     end
 
-    let(:unauthorized_source) do
-      <<~RUBY
+    it "flags an action that never authorizes" do
+      unauthorized_source = <<~RUBY
         class ThingsController < ApplicationController
           def destroy
             Thing.find(params[:id]).destroy
           end
         end
       RUBY
+
+      expect(AuthorizationAudit.action_authorized?(unauthorized_source, "destroy")).to be(false)
     end
 
-    let(:helper_false_positive_source) do
-      <<~RUBY
+    it "is not fooled by an authorize_* helper method" do
+      helper_false_positive_source = <<~RUBY
         class ThingsController < ApplicationController
           def create
             authorize_role_grant!(@thing, role) # NOT a Pundit authorize call
@@ -178,17 +182,7 @@ RSpec.describe "Mutating controller actions authorize or are allow-listed" do
           end
         end
       RUBY
-    end
 
-    it "passes an action that calls authorize" do
-      expect(AuthorizationAudit.action_authorized?(authorized_source, "destroy")).to be(true)
-    end
-
-    it "flags an action that never authorizes" do
-      expect(AuthorizationAudit.action_authorized?(unauthorized_source, "destroy")).to be(false)
-    end
-
-    it "is not fooled by an authorize_* helper method" do
       expect(AuthorizationAudit.action_authorized?(helper_false_positive_source, "create")).to be(false)
     end
   end
