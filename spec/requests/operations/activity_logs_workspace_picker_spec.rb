@@ -65,7 +65,7 @@ RSpec.describe "Operations activity ledger workspace picker", type: :request do
 
     get operations_activity_logs_path
 
-    expect(picker(response.body)).to have_css("input[name=workspace_q]", visible: :all)
+    expect(picker(response.body)).to have_field("workspace_q", visible: :all)
   end
 
   # --- searching -----------------------------------------------------------
