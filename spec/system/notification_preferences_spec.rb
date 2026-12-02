@@ -16,14 +16,14 @@ RSpec.describe "Notification preferences", type: :system do
       sign_in_with_preferences
       visit edit_settings_notification_preferences_path
 
-      expect(page).to have_css("h1", text: I18n.t("settings.pages.notifications.h1"))
+      expect(page).to have_selector(:element, "h1", text: I18n.t("settings.pages.notifications.h1"))
     end
 
     it "renders Card 1: Notification Types with 5 rows + security 'Always on' badge" do
       sign_in_with_preferences
       visit edit_settings_notification_preferences_path
 
-      expect(page).to have_css("h2", text: I18n.t("notifications.preferences.notification_types.heading"))
+      expect(page).to have_selector(:element, "h2", text: I18n.t("notifications.preferences.notification_types.heading"))
       # 5 type toggles (security disabled-but-rendered + 4 user-toggleable).
       checkboxes = all('input[type="checkbox"][name^="notification_preferences[notification_types]"]', visible: :all)
       expect(checkboxes.size).to eq(5)
@@ -39,7 +39,7 @@ RSpec.describe "Notification preferences", type: :system do
       sign_in_with_preferences
       visit edit_settings_notification_preferences_path
 
-      expect(page).to have_css("h2", text: I18n.t("notifications.preferences.delivery_methods.heading"))
+      expect(page).to have_selector(:element, "h2", text: I18n.t("notifications.preferences.delivery_methods.heading"))
       expect(page).to have_css(
         'input[type="checkbox"][name="notification_preferences[delivery_methods][in_app][enabled]"]',
         visible: :all
@@ -69,7 +69,7 @@ RSpec.describe "Notification preferences", type: :system do
       sign_in_with_preferences
       visit edit_settings_notification_preferences_path
 
-      expect(page).to have_css("h2", text: I18n.t("notifications.preferences.quiet_hours.heading"))
+      expect(page).to have_selector(:element, "h2", text: I18n.t("notifications.preferences.quiet_hours.heading"))
       expect(page).to have_css(
         'input[type="checkbox"][name="notification_preferences[quiet_hours][enabled]"]',
         visible: :all
@@ -110,7 +110,7 @@ RSpec.describe "Notification preferences", type: :system do
       sign_in_with_preferences
       visit edit_settings_notification_preferences_path
 
-      expect(page).to have_css("h2", text: I18n.t("notifications.preferences.advanced.heading"))
+      expect(page).to have_selector(:element, "h2", text: I18n.t("notifications.preferences.advanced.heading"))
       expect(page).to have_css(
         'select[name="notification_preferences[retention_days]"]',
         visible: :all
@@ -125,8 +125,8 @@ RSpec.describe "Notification preferences", type: :system do
 
       expect(user.preferences.notification_preferences.dig("quiet_hours", "enabled")).to eq(false)
 
-      quiet_hours_input = find("input[name='notification_preferences[quiet_hours][enabled]']", visible: :all)
-      find("label[for='#{quiet_hours_input[:id]}']", match: :first, visible: :all).click
+      quiet_hours_input = find(:field, name: "notification_preferences[quiet_hours][enabled]", visible: :all)
+      find(:label, for: quiet_hours_input[:id], match: :first, visible: :all).click
 
       # The PATCH response announces the save into the page-level live region
       # (update.turbo_stream.erb). Waiting on that synchronizes with the round
@@ -155,7 +155,7 @@ RSpec.describe "Notification preferences", type: :system do
         'input[type="checkbox"][name="notification_preferences[quiet_hours][active_days][]"][value="tuesday"]',
         visible: :all
       )
-      find("label[for='#{tuesday[:id]}']").click
+      find(:label, for: tuesday[:id]).click
 
       expect(page).to have_css("#notifications-live",
         text: I18n.t("notifications.preferences.update.saved_announcement"), visible: :all)
@@ -175,8 +175,8 @@ RSpec.describe "Notification preferences", type: :system do
       sign_in_with_preferences
       visit edit_settings_notification_preferences_path
 
-      toggle_id = find("input[name='notification_preferences[quiet_hours][enabled]']", visible: :all)[:id]
-      toggle_label = find("label[for='#{toggle_id}']", match: :first, visible: :all)
+      toggle_id = find(:field, name: "notification_preferences[quiet_hours][enabled]", visible: :all)[:id]
+      toggle_label = find(:label, for: toggle_id, match: :first, visible: :all)
 
       knob_left_js = <<~JS
         document.getElementById('#{toggle_id}')
@@ -299,7 +299,7 @@ RSpec.describe "Notification preferences", type: :system do
         'input[type="checkbox"][name="notification_preferences[quiet_hours][active_days][]"][value="monday"]',
         visible: :all
       )
-      find("label[for='#{monday[:id]}']").click
+      find(:label, for: monday[:id]).click
 
       expect(page).to have_text(I18n.t("notifications.preferences.quiet_hours.empty_days_warning"))
     end

@@ -120,7 +120,7 @@ RSpec.describe "Settings sessions — card convergence", type: :system do
     visit settings_sessions_path
 
     device_section = page.find("[data-testid='device-list']").find(:xpath, "ancestor::section[1]")
-    expect(device_section).to have_css("h2", text: I18n.t("settings.sessions.index.devices_heading"))
+    expect(device_section).to have_selector(:element, "h2", text: I18n.t("settings.sessions.index.devices_heading"))
 
     page.execute_script("document.querySelectorAll('[data-controller=\"toast-pill\"], [data-controller=\"toast-card\"]').forEach(el => el.remove())")
     expect(axe_clean_in_both_themes?(axe_options)).to be(true),

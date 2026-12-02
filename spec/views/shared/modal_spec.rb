@@ -52,7 +52,7 @@ RSpec.describe "shared/_modal", type: :view do
     it "renders the title in an h2" do
       render_modal(title: "Edit Profile")
 
-      expect(rendered).to have_css("h2", text: "Edit Profile")
+      expect(rendered).to have_selector(:element, "h2", text: "Edit Profile")
     end
   end
 
