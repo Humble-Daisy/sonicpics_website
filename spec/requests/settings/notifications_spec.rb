@@ -386,36 +386,38 @@ RSpec.describe "Account Notifications", type: :request do
     # from the direct response; broadcasts cover every other tab.
     # See /docs/developer/notifications.
     describe "cross-tab read-state sync (v2 avatar/hamburger/menu broadcasts)" do
-      # Helper: assert that all three v2 broadcast targets fire. The v2
-      # broadcaster (lib/notification_broadcaster.rb) fans out to avatar,
-      # hamburger, and menu-count frames on every refresh.
-      def expect_v2_refresh_broadcasts(user)
-        # All surfaces use broadcast_update_to (the frame ones keep the
-        # <turbo-frame> addressable across refreshes); allow the aria-live one so
-        # the three frame expectations below are the only constraints.
+      # The v2 broadcaster (lib/notification_broadcaster.rb) fans out to avatar,
+      # hamburger and menu-count frames on every refresh, via broadcast_update_to.
+      def stub_broadcasts
         allow(Turbo::StreamsChannel).to receive(:broadcast_update_to)
-        expect(Turbo::StreamsChannel).to receive(:broadcast_update_to)
-          .with([ user, :notifications ], hash_including(target: "notifications_indicator_avatar"))
-        expect(Turbo::StreamsChannel).to receive(:broadcast_update_to)
-          .with([ user, :notifications ], hash_including(target: "notifications_indicator_hamburger"))
-        expect(Turbo::StreamsChannel).to receive(:broadcast_update_to)
-          .with([ user, :notifications ], hash_including(target: "notifications_menu_count_frame"))
+        allow(Turbo::StreamsChannel).to receive(:broadcast_replace_to)
+      end
+
+      def expect_v2_refresh_broadcasts(user)
+        %w[notifications_indicator_avatar notifications_indicator_hamburger notifications_menu_count_frame].each do |target|
+          expect(Turbo::StreamsChannel).to have_received(:broadcast_update_to)
+            .with([ user, :notifications ], hash_including(target: target))
+        end
       end
 
       it "broadcasts the v2 refresh trio on PATCH (mark single notification read)" do
         user = sign_in_new_user
         notification = deliver_security_notification(user)
-        expect_v2_refresh_broadcasts(user)
+        stub_broadcasts
 
         patch settings_notification_path(notification), params: { read_at: "now" }
+
+        expect_v2_refresh_broadcasts(user)
       end
 
       it "broadcasts the v2 refresh trio on POST notification_readings (mark all read)" do
         user = sign_in_new_user
         deliver_security_notification(user)
-        expect_v2_refresh_broadcasts(user)
+        stub_broadcasts
 
         post settings_notification_readings_path
+
+        expect_v2_refresh_broadcasts(user)
       end
 
       # #686: open-and-mark-read is a POST-only resource (reading) — the old
@@ -424,20 +426,23 @@ RSpec.describe "Account Notifications", type: :request do
       it "broadcasts the v2 refresh trio on POST reading (notification-open from triage)" do
         user = sign_in_new_user
         notification = deliver_security_notification(user)
-        expect_v2_refresh_broadcasts(user)
+        stub_broadcasts
 
         post settings_notification_reading_path(notification)
+
+        expect_v2_refresh_broadcasts(user)
       end
 
       it "does NOT broadcast on POST reading when notification is already read (idempotent no-op)" do
         user = sign_in_new_user
         notification = deliver_security_notification(user)
         notification.update!(read_at: 1.hour.ago)
-
-        expect(Turbo::StreamsChannel).not_to receive(:broadcast_replace_to)
-        expect(Turbo::StreamsChannel).not_to receive(:broadcast_update_to)
+        stub_broadcasts
 
         post settings_notification_reading_path(notification)
+
+        expect(Turbo::StreamsChannel).not_to have_received(:broadcast_replace_to)
+        expect(Turbo::StreamsChannel).not_to have_received(:broadcast_update_to)
       end
 
       it "marks read and forwards to the notifier's URL" do
@@ -470,10 +475,10 @@ RSpec.describe "Account Notifications", type: :request do
 
         allow(Turbo::StreamsChannel).to receive(:broadcast_update_to)
 
-        expect(Turbo::StreamsChannel).to receive(:broadcast_update_to)
-          .with(anything, hash_including(target: "notifications_menu_count_frame"))
-
         patch settings_notification_path(notification), params: { read_at: "now" }
+
+        expect(Turbo::StreamsChannel).to have_received(:broadcast_update_to)
+          .with(anything, hash_including(target: "notifications_menu_count_frame"))
       end
 
       # SR parity with new-arrival broadcasts: ApplicationNotifier announces
@@ -486,12 +491,13 @@ RSpec.describe "Account Notifications", type: :request do
         notification = deliver_security_notification(user)
 
         allow(Turbo::StreamsChannel).to receive(:broadcast_update_to)
-        expect(Turbo::StreamsChannel).to receive(:broadcast_update_to)
+
+        patch settings_notification_path(notification), params: { read_at: "now" }
+
+        expect(Turbo::StreamsChannel).to have_received(:broadcast_update_to)
           .with([ user, :notifications ],
                 target: "notifications-live",
                 content: I18n.t("notifications.bell.read_state_announcement"))
-
-        patch settings_notification_path(notification), params: { read_at: "now" }
       end
 
       it "broadcasts a read-state aria-live announcement on POST notification_readings (mark all read)" do
@@ -499,12 +505,13 @@ RSpec.describe "Account Notifications", type: :request do
         deliver_security_notification(user)
 
         allow(Turbo::StreamsChannel).to receive(:broadcast_update_to)
-        expect(Turbo::StreamsChannel).to receive(:broadcast_update_to)
+
+        post settings_notification_readings_path
+
+        expect(Turbo::StreamsChannel).to have_received(:broadcast_update_to)
           .with([ user, :notifications ],
                 target: "notifications-live",
                 content: I18n.t("notifications.bell.read_state_announcement"))
-
-        post settings_notification_readings_path
       end
     end
   end
