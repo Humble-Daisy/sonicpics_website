@@ -15,7 +15,7 @@ RSpec.describe UI::CopyComponent, type: :component do
     expect(page).to have_css("input[readonly][data-copy-target='source'][value='#{invitation_url}']")
     expect(page).not_to have_css("input[name]")
     id = page.find("input[data-copy-target='source']")[:id]
-    expect(page).to have_css("label[for='#{id}']", text: "Invitation link")
+    expect(page).to have_selector(:label, text: "Invitation link", for: id)
     expect(page).to have_css("button.btn-secondary[aria-label='Copy Invitation link'][data-action='copy#copy']", text: "Copy")
   end
 
