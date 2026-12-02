@@ -263,7 +263,7 @@ RSpec.describe "User menu dropdown", type: :system do
 
       find("#user-menu-button").click
       within "#user-menu" do
-        find("a[href='#{edit_settings_profile_path}']").click
+        find(:link, href: edit_settings_profile_path).click
       end
       expect(page).to have_current_path(edit_settings_profile_path)
     end
@@ -279,10 +279,10 @@ RSpec.describe "User menu dropdown", type: :system do
 
       find("#user-menu-button").click
       within "#user-menu" do
-        find("a[href='#{settings_notifications_path}']").click
+        find(:link, href: settings_notifications_path).click
       end
       expect(page).to have_current_path(settings_notifications_path)
-      expect(page).to have_css("h1", text: I18n.t("notifications.index.heading"))
+      expect(page).to have_selector(:element, "h1", text: I18n.t("notifications.index.heading"))
       expect(page).to have_no_text("Content missing")
     end
 

@@ -4,7 +4,7 @@ RSpec.describe "App chrome", type: :system do
   describe "layout" do
     it "has a skip-to-content link" do
       visit new_session_path
-      expect(page).to have_css("a[href='#main-content']", visible: :all)
+      expect(page).to have_link(href: "#main-content", visible: :all)
     end
 
     it "has a main content landmark" do

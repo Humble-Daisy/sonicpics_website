@@ -43,7 +43,7 @@ RSpec.describe "Onboarding · team step", type: :request do
     get new_onboarding_team_path
 
     html = Capybara.string(response.body)
-    textarea = html.find("textarea[name='invitation[emails]']")
+    textarea = html.find(:field, name: "invitation[emails]")
     expect(textarea[:placeholder]).to be_nil
     expect(html).to have_text(I18n.t("onboarding.teams.new.emails_help"))
   end

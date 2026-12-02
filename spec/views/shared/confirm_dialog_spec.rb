@@ -27,7 +27,7 @@ RSpec.describe "shared/_confirm_dialog", type: :view do
     it "shows the title" do
       render_dialog
 
-      expect(rendered).to have_css("h2", text: "Delete Item")
+      expect(rendered).to have_selector(:element, "h2", text: "Delete Item")
     end
 
     it "shows the message" do
@@ -89,7 +89,7 @@ RSpec.describe "shared/_confirm_dialog", type: :view do
     it "uses custom cancel text" do
       render_dialog(cancel_text: "Never mind")
 
-      expect(rendered).to have_css("button", text: "Never mind")
+      expect(rendered).to have_button("Never mind")
     end
 
     it "uses custom id" do

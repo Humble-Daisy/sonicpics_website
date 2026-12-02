@@ -74,7 +74,7 @@ RSpec.describe "Notifications index page", type: :system do
       visit settings_notifications_path
       within("##{ActionView::RecordIdentifier.dom_id(notification)}") do
         expect(page).to have_text(I18n.t("notifications.placeholder"))
-        expect(page).to have_no_css("a[href]")
+        expect(page).to have_no_link(href: true)
       end
     end
 
@@ -100,7 +100,7 @@ RSpec.describe "Notifications index page", type: :system do
 
       visit settings_notifications_path
 
-      expect(page).to have_css("h1", text: I18n.t("notifications.index.heading"))
+      expect(page).to have_selector(:element, "h1", text: I18n.t("notifications.index.heading"))
       within "##{ActionView::RecordIdentifier.dom_id(notification)}" do
         expect(page).to have_text(expected_message)
       end
