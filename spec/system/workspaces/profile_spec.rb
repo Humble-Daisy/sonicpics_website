@@ -15,7 +15,7 @@ RSpec.describe "Workspace Profile destination", type: :system do
   it "renders the Profile H1, disambiguated by the persistent identity bar" do
     workspace = sign_in_owning_workspace
     visit edit_workspace_path(workspace)
-    expect(page).to have_css("h1", text: "Profile")
+    expect(page).to have_selector(:element, "h1", text: "Profile")
     expect(page).to have_css("#workspace-name-heading", text: workspace.name)
   end
 
