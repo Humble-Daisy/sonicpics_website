@@ -5,7 +5,7 @@ RSpec.describe "Account Security destination", type: :system do
     sign_in_via_form(create(:user))
 
     visit settings_connected_accounts_path
-    expect(page).to have_css("h1", text: I18n.t("settings.pages.security.h1"))
+    expect(page).to have_selector(:element, "h1", text: I18n.t("settings.pages.security.h1"))
   end
 
   it "renders the Security description" do
