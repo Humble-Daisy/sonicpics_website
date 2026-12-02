@@ -108,8 +108,8 @@ RSpec.describe UI::DataTableComponent, type: :component do
   it "renders default pager aria-labels" do
     render_default(per_page: 1)
 
-    expect(page).to have_css("button[aria-label='Previous page']")
-    expect(page).to have_css("button[aria-label='Next page']")
+    expect(page).to have_button("Previous page")
+    expect(page).to have_button("Next page")
   end
 
   # --- i18n: JS templates exposed as data attributes on the root -------------

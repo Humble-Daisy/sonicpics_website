@@ -66,6 +66,6 @@ RSpec.describe UI::BreadcrumbComponent, type: :component do
     ]))
 
     expect(page).to have_css("span.text-text-muted", text: "Restricted")
-    expect(page).to have_no_css("a", text: "Restricted")
+    expect(page).to have_no_link("Restricted")
   end
 end
