@@ -74,17 +74,38 @@ RSpec.describe InvitationBlock, type: :model do
     end
 
     # A rival commits the same block right after this caller's lookup misses.
-    def with_rival_block_after_lookup(inviter, email)
+    def insert_rival_block(inviter, email)
+      described_class.insert_all!([ { inviter_id: inviter.id, email: email,
+                                      created_at: 1.day.ago, updated_at: 1.day.ago } ])
+    end
+
+    def with_rival_block_after_query(inviter, email, query_name)
       raced = false
       commit_rival = lambda do |*, payload|
-        next if raced || payload[:name] != "InvitationBlock Load"
+        next if raced || payload[:name] != query_name
 
         raced = true
-        described_class.insert_all!([ { inviter_id: inviter.id, email: email,
-                                        created_at: 1.day.ago, updated_at: 1.day.ago } ])
+        insert_rival_block(inviter, email)
       end
 
       ActiveSupport::Notifications.subscribed(commit_rival, "sql.active_record") { yield }
+    end
+
+    # The rival lands after validation passed, so the unique index refuses the insert and the savepoint rolls
+    # the rival row back with it; one test connection cannot commit it separately, so it is written again.
+    def with_index_race(inviter, email)
+      phase = :waiting
+      race = lambda do |*, payload|
+        if phase == :waiting && payload[:name] == "InvitationBlock Pluck"
+          phase = :collided
+          insert_rival_block(inviter, email)
+        elsif phase == :collided && payload[:sql].to_s.start_with?("ROLLBACK TO SAVEPOINT")
+          phase = :committed
+          insert_rival_block(inviter, email)
+        end
+      end
+
+      ActiveSupport::Notifications.subscribed(race, "sql.active_record") { yield }
     end
 
     it "is idempotent under a double submit" do
@@ -100,7 +121,7 @@ RSpec.describe InvitationBlock, type: :model do
     it "absorbs a uniqueness race the validation catches (T3)" do
       inviter = create(:user)
 
-      block = with_rival_block_after_lookup(inviter, "raced@example.com") do
+      block = with_rival_block_after_query(inviter, "raced@example.com", "InvitationBlock Load") do
         described_class.block!(inviter: inviter, email: "raced@example.com")
       end
 
@@ -109,16 +130,16 @@ RSpec.describe InvitationBlock, type: :model do
       expect(block.created_at).to be < 1.hour.ago
     end
 
-    # Stubbed: find_or_create_by! rescues a real index collision itself, so no race reaches this arm.
+    # create_or_find_by! absorbs this inside Rails, so find_or_create_block's RecordNotUnique arm never runs.
     it "absorbs a uniqueness race the index catches (T3)" do
       inviter = create(:user)
-      winner = described_class.block!(inviter: inviter, email: "raced@example.com")
-      allow(described_class).to receive(:find_or_create_by!)
-        .and_raise(ActiveRecord::RecordNotUnique)
 
-      block = described_class.block!(inviter: inviter, email: "raced@example.com")
+      block = with_index_race(inviter, "raced@example.com") do
+        described_class.block!(inviter: inviter, email: "raced@example.com")
+      end
 
-      expect(block).to eq(winner)
+      expect(block.created_at).to be < 1.hour.ago
+      expect(described_class.where(inviter: inviter).count).to eq(1)
     end
 
     it "retroactively stamps this inviter's pending invitations to the address, and only theirs (T4)" do
