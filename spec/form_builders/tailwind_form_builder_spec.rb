@@ -13,14 +13,14 @@ RSpec.describe TailwindFormBuilder, type: :component do
     it "binds the label, the control, and its id together" do
       result = parse(tailwind_builder_for.text_field(:first_name))
 
-      expect(result).to have_css("label[for='user_first_name']", text: "First name")
+      expect(result).to have_selector(:label, text: "First name", for: "user_first_name")
       expect(result).to have_css("[data-slot='control'] input#user_first_name[type='text'][name='user[first_name]']")
     end
 
     it "uses custom label text when provided" do
       result = parse(tailwind_builder_for.text_field(:first_name, label: "Your Name"))
 
-      expect(result).to have_css("label", text: "Your Name")
+      expect(result).to have_selector(:label, text: "Your Name")
     end
 
     it "renders a hint below the control, wired via aria-describedby" do
@@ -74,7 +74,7 @@ RSpec.describe TailwindFormBuilder, type: :component do
     it "renders email input type" do
       result = parse(tailwind_builder_for.email_field(:email_address))
 
-      expect(result).to have_css("input[type='email']")
+      expect(result).to have_field(type: "email")
     end
   end
 
@@ -82,7 +82,7 @@ RSpec.describe TailwindFormBuilder, type: :component do
     it "renders password input type" do
       result = parse(tailwind_builder_for.password_field(:password))
 
-      expect(result).to have_css("input[type='password']")
+      expect(result).to have_field(type: "password")
     end
 
     it "defaults to autocomplete new-password" do
@@ -102,7 +102,7 @@ RSpec.describe TailwindFormBuilder, type: :component do
     it "renders a textarea" do
       result = parse(tailwind_builder_for.text_area(:first_name))
 
-      expect(result).to have_css("textarea")
+      expect(result).to have_field(type: "textarea")
     end
 
     it "defaults to 4 rows" do
@@ -122,9 +122,9 @@ RSpec.describe TailwindFormBuilder, type: :component do
     it "renders a select with options and a label" do
       result = parse(tailwind_builder_for.select(:first_name, [ [ "Admin", "admin" ], [ "Member", "member" ] ], label: "Role"))
 
-      expect(result).to have_css("select")
+      expect(result).to have_select
       expect(result).to have_css("option", text: "Admin")
-      expect(result).to have_css("label", text: "Role")
+      expect(result).to have_selector(:label, text: "Role")
     end
 
     # The customizable-select picker styling keys off `.ui-select` (see
@@ -244,8 +244,8 @@ RSpec.describe TailwindFormBuilder, type: :component do
     it "renders a file input bound to its label" do
       result = parse(tailwind_builder_for.file_field(:avatar, label: "Photo"))
 
-      expect(result).to have_css("input[type='file']")
-      expect(result).to have_css("label", text: "Photo")
+      expect(result).to have_field(type: "file")
+      expect(result).to have_selector(:label, text: "Photo")
     end
 
     it "is aria-required only, never native required (behavior change from the old builder)" do
@@ -260,14 +260,14 @@ RSpec.describe TailwindFormBuilder, type: :component do
     it "defaults to the btn-primary class" do
       result = parse(tailwind_builder_for.submit("Save"))
 
-      expect(result).to have_css("input[type='submit'][value='Save'].btn-primary")
+      expect(result).to have_button("Save", class: "btn-primary")
     end
 
     it "REPLACES the default class with a caller class rather than merging" do
       result = parse(tailwind_builder_for.submit("Save", class: "btn-secondary"))
 
-      expect(result).to have_css("input[type='submit'].btn-secondary")
-      expect(result).not_to have_css("input[type='submit'].btn-primary")
+      expect(result).to have_button("Save", class: "btn-secondary")
+      expect(result).not_to have_button("Save", class: "btn-primary")
     end
   end
 
@@ -295,7 +295,7 @@ RSpec.describe TailwindFormBuilder, type: :component do
 
       result = parse(tailwind_builder_for(user).error_summary)
 
-      expect(result).to have_css("h2", text: "1 error prevented this form from being saved:")
+      expect(result).to have_selector(:element, "h2", text: "1 error prevented this form from being saved:")
     end
   end
 

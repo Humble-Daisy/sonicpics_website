@@ -220,9 +220,9 @@ RSpec.describe "Operations activity ledger filters", type: :request do
 
     details = Capybara.string(response.body).first("tbody details", visible: :all)
     expect(details).to have_link("Priya Nair", href: operations_user_path(person), visible: :all)
-    pivot = details.find("a", text: I18n.t("operations.activity_logs.index.details.only_person", email: person.email_address), visible: :all)
+    pivot = details.find(:link, text: I18n.t("operations.activity_logs.index.details.only_person", email: person.email_address), visible: :all)
     expect(pivot[:"aria-label"]).to include(person.email_address).and contain_visible_text(pivot.text)
-    scope = details.find("a", text: I18n.t("operations.activity_logs.index.details.only_workspace"), visible: :all)
+    scope = details.find(:link, text: I18n.t("operations.activity_logs.index.details.only_workspace"), visible: :all)
     expect(scope[:href]).to include("workspace=#{workspace.slug}")
     expect(scope[:"aria-label"]).to include("Alpha").and contain_visible_text(scope.text)
   end
@@ -392,9 +392,9 @@ RSpec.describe "Operations activity ledger filters", type: :request do
     expect(submitters.map { |b| b[:form] }.uniq).to eq([ "activity_filters" ])
     expect(submitters.map { |b| b[:"data-turbo-frame"] }.uniq).to eq([ "_top" ])
     # Nothing outside the panel submits a range — the band is one trigger.
-    expect(html.all("button[name=range]", visible: :all).size).to eq(submitters.size)
+    expect(html.all(:button, name: "range", visible: :all).size).to eq(submitters.size)
     # The date inputs are the from/to carriers and reach the form the same way.
-    expect(html.all("input[type=date]", visible: :all).map { |i| i[:form] }.uniq).to eq([ "activity_filters" ])
+    expect(html.all(:field, type: "date", visible: :all).map { |i| i[:form] }.uniq).to eq([ "activity_filters" ])
     # The trigger's label IS the applied window, so the band states its own state
     # with no second control to read.
     expect(html.find("button[aria-controls=activity_range]", visible: :all).text).to include(
@@ -476,7 +476,7 @@ RSpec.describe "Operations activity ledger filters", type: :request do
     # from/to are NOT hidden fields — the popover's live date inputs carry them,
     # form-associated so they are in every submission the band makes.
     expect(hidden.keys).not_to include("from", "to")
-    expect(html.all("input[type=date]", visible: :all).map { |i| [ i[:name], i[:value] ] })
+    expect(html.all(:field, type: "date", visible: :all).map { |i| [ i[:name], i[:value] ] })
       .to eq([ [ "from", "2026-09-03" ], [ "to", "2026-09-17" ] ])
   end
 
@@ -575,7 +575,7 @@ RSpec.describe "Operations activity ledger filters", type: :request do
       get operations_activity_logs_path(workspace: gone.slug)
 
       # Scoped to the table: the picker lists every name.
-      rows = Capybara.string(response.body).find("table").text
+      rows = Capybara.string(response.body).find(:table).text
       expect(rows).to include(gone.name),
         "a discarded workspace's own rows cannot be isolated by its slug"
       expect(rows).not_to include(other.name)
