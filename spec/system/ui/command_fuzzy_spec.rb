@@ -9,7 +9,7 @@ RSpec.describe "Command palette fuzzy ranking", type: :system do
   # The palette is a modal dialog: the input does not exist until the trigger opens it.
   def open_palette
     visit "/rails/view_components/ui/command_component/fuzzy_ranking"
-    find("button", text: "⌘K").click
+    find(:button, "⌘K").click
     expect(page).to have_css("[data-command-target=input]")
   end
 
