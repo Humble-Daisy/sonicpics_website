@@ -76,7 +76,7 @@ RSpec.describe "Operations workspaces", type: :request do
       region = Capybara.string(response.body).find("[role='region'][aria-label='#{label}']")
       expect(region[:tabindex]).to eq("0")
       expect(region[:class]).to include("focus-ring")
-      expect(region).to have_css("table")
+      expect(region).to have_table
     end
 
     # The name cell is the row's identity: a row header, so cell-by-cell
@@ -202,7 +202,7 @@ RSpec.describe "Operations workspaces", type: :request do
 
       html = Capybara.string(response.body)
       header = html.find("main header")
-      expect(header).to have_css("h1", text: "Acme")
+      expect(header).to have_selector(:element, "h1", text: "Acme")
       expect(header).to have_css("span[data-variant='soft']", exact_text: "#{I18n.t("lifecycle_status.prefix")}: #{I18n.t("lifecycle_status.active")}")
       expect(html).to have_link(I18n.t("operations.workspaces.show.view_activity"),
         href: operations_activity_logs_path(workspace: workspace.slug))
