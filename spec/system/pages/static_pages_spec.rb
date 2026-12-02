@@ -71,7 +71,7 @@ RSpec.describe "Static pages", type: :system do
     it "heads the page with the hero title" do
       visit page_path(:contact)
 
-      expect(page).to have_css("h1", exact_text: I18n.t("pages.contact.hero.title"))
+      expect(page).to have_selector(:element, "h1", exact_text: I18n.t("pages.contact.hero.title"))
     end
 
     it "displays contact methods" do

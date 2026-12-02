@@ -39,7 +39,7 @@ RSpec.describe "Client area", type: :system do
 
     visit clientside_project_resource_path(project, shared_resource)
 
-    expect(page).to have_css("h1", text: "Shared Doc")
+    expect(page).to have_selector(:element, "h1", text: "Shared Doc")
     expect(page).to have_text("This is the resource body content for client review.")
     expect(axe_clean_in_both_themes?(axe_options)).to be(true), axe_violations_in_both_themes(axe_options).join("\n")
   end
