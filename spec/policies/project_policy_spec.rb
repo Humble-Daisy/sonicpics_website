@@ -20,7 +20,7 @@ RSpec.describe ProjectPolicy do
 
   describe "for project creator" do
     def policy_for_creator
-      project = project_created_by_member(:owner)
+      project = project_created_by_member
       described_class.new(project.created_by, project)
     end
 
@@ -152,6 +152,31 @@ RSpec.describe ProjectPolicy do
       outsider = workspace_member(project)
 
       expect(described_class.new(outsider, project).manage_clientside?).to be false
+    end
+  end
+
+  describe "Scope" do
+    def resolved_for(user, workspace)
+      Current.workspace = workspace
+      ProjectPolicy::Scope.new(user, Project).resolve.to_a
+    end
+
+    it "lists only the projects a plain member belongs to" do
+      mine = project_created_by_member
+      workspace = mine.workspace
+      other = create(:project, workspace: workspace, created_by: create(:membership, workspace: workspace).user)
+
+      expect(resolved_for(mine.created_by, workspace)).to eq([ mine ])
+      expect(resolved_for(mine.created_by, workspace)).not_to include(other)
+    end
+
+    it "lists every project to a workspace manager who belongs to none" do
+      first = project_created_by_member
+      workspace = first.workspace
+      second = create(:project, workspace: workspace, created_by: first.created_by)
+      owner = workspace_member(first, :owner)
+
+      expect(resolved_for(owner, workspace)).to contain_exactly(first, second)
     end
   end
 end

@@ -1,10 +1,10 @@
 require "rails_helper"
 
 RSpec.describe ResourcePolicy do
-  def project_in_current_workspace
+  def project_in_current_workspace(creator_traits = [ :owner ])
     workspace = create(:workspace)
     Current.workspace = workspace
-    creator = create(:membership, :owner, workspace: workspace).user
+    creator = create(:membership, *creator_traits, workspace: workspace).user
     create(:project, workspace: workspace, created_by: creator)
   end
 
@@ -89,7 +89,7 @@ RSpec.describe ResourcePolicy do
 
   describe "for project creator" do
     def policy_for_project_creator
-      project = project_in_current_workspace
+      project = project_in_current_workspace([])
       described_class.new(project.created_by, resource_by_editor(project))
     end
 

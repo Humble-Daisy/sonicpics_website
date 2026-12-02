@@ -137,11 +137,19 @@ RSpec.describe ReshapeNotificationPreferencesJsonb do
         expect(reshaped["retention_days"]).to eq(60)
       end
 
-      it "disables email channel because no category had email=true (security row excepted)" do
+      it "keeps the email channel on when only the security category had email on" do
         reshaped = described_class.reshape_legacy_jsonb(dnd_on_legacy)
 
-        # security row HAD email=true so the OR rule produces email.enabled=true.
         expect(reshaped["delivery_methods"]["email"]["enabled"]).to be true
+      end
+
+      it "disables the email channel when no category had email on" do
+        legacy = dnd_on_legacy
+        legacy["categories"]["security"]["email"] = false
+
+        reshaped = described_class.reshape_legacy_jsonb(legacy)
+
+        expect(reshaped["delivery_methods"]["email"]["enabled"]).to be false
       end
     end
 

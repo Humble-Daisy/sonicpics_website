@@ -52,12 +52,10 @@ RSpec.describe "Tenancy rake tasks" do
 
       output = run_task(owner.email_address)
 
-      # The link must contain a magic-link callback URL with a non-empty token
-      expect(output).to include("/magic_link_callback/")
       token = output[%r{/magic_link_callback/([^/\s]+)}, 1]
-      expect(token).to be_present
-      # Token is a URL-safe base64 string (SecureRandom.urlsafe_base64(32))
-      expect(token).to match(/\A[A-Za-z0-9\-_]+\z/)
+      record = MagicLinkToken.find_valid(token)
+      expect(record.email).to eq(owner.email_address)
+      expect(record.intent).to eq("set_password")
     end
 
     it "falls back to TENANCY_OWNER_EMAIL when no email arg is given" do
