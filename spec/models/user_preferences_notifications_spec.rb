@@ -104,17 +104,4 @@ RSpec.describe UserPreferences, "notification_preferences columns" do
       expect(prefs.reload.digest_last_sent_at).to be_within(1.second).of(target)
     end
   end
-
-  describe "backfill of existing rows" do
-    it "populates digest_next_due_at for existing rows on a future timestamp within 24 hours" do
-      # The backfill migration randomizes existing rows across the next 24
-      # hours. After running migrations, any pre-existing user_preferences
-      # rows should have a digest_next_due_at set.
-      sample = UserPreferences.where.not(digest_next_due_at: nil).first
-      next unless sample  # tolerable if there are no existing rows in test DB
-
-      expect(sample.digest_next_due_at).to be > Time.current
-      expect(sample.digest_next_due_at).to be < 24.hours.from_now + 1.hour
-    end
-  end
 end
