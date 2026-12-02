@@ -5,7 +5,7 @@ RSpec.describe "Account Profile destination", type: :system do
     sign_in_via_form(create(:user))
 
     visit edit_settings_profile_path
-    expect(page).to have_css("h1", text: I18n.t("settings.pages.profile_personal.h1"))
+    expect(page).to have_selector(:element, "h1", text: I18n.t("settings.pages.profile_personal.h1"))
   end
 
   it "renders the personal-Profile description" do
