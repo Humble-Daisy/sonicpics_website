@@ -144,7 +144,7 @@ GEM
       image_processing (>= 2.2.0)
       mini_magick (>= 5.4.0)
       ruby-vips (>= 2.2.1)
-    addressable (2.9.2)
+    addressable (2.10.0)
       public_suffix (>= 2.0.2, < 8.0)
     android_key_attestation (0.3.0)
     anonymous_loader (0.1.5)
@@ -529,7 +529,7 @@ GEM
     psych (5.5.0)
       date
       stringio
-    public_suffix (7.0.5)
+    public_suffix (7.1.0)
     puma (8.1.2)
       nio4r (~> 2.0)
     pundit (2.5.2)
@@ -756,7 +756,7 @@ DEPENDENCIES
   active_storage_validations
   activestorage-hotcell-client
   activestorage-hotcell-server
-  addressable (~> 2.8)
+  addressable (~> 2.10)
   aws-sdk-s3 (~> 1.238)
   axe-core-api (~> 4.11)
   axe-core-rspec (~> 4.14)
@@ -834,7 +834,7 @@ CHECKSUMS
   activestorage-hotcell-client (1.2.0) sha256=36c782e41e9de6e549bf5f2688913914604fb462fb0dc3e360f2b17e5747fc31
   activestorage-hotcell-server (1.2.0) sha256=c95d8e4fb0fcd3fec9ed7db4e44fe925e9025102771a6f2f87a9608bbfacedac
   activesupport (8.2.0.alpha)
-  addressable (2.9.2) sha256=9117c7e7d6ee07230e75ce41fb9401ae55354dc654fcd0e862ba41d539e9a610
+  addressable (2.10.0) sha256=5e13b9c001adf01dd65ad6e0d2a91d2bc07885c0ff2b83f48cbcd95e08d9de62
   android_key_attestation (0.3.0) sha256=467eb01a99d2bb48ef9cf24cc13712669d7056cba5a52d009554ff037560570b
   anonymous_loader (0.1.5) sha256=c96a4a1b5f49f320037fae63e931ac15b3823686e4f0ee6f24f75a0ade4227cb
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
@@ -1004,7 +1004,7 @@ CHECKSUMS
   prism (2.1.0-x86_64-linux-musl) sha256=249f45981726923e259b927902246219fa25ad10a76f43849c9aee1a3d3ec5b8
   propshaft (1.3.2) sha256=1d56a3e56a92c21bfc29caf07406b5386b00d4c47ddf357cf989a5a234b1389e
   psych (5.5.0) sha256=4b245bbbd0f3238df8ccee766ebc1a6b062b10e4ee1d3284eb588739ba156a0a
-  public_suffix (7.0.5) sha256=1a8bb08f1bbea19228d3bed6e5ed908d1cb4f7c2726d18bd9cadf60bc676f623
+  public_suffix (7.1.0) sha256=065ce917c650e71ed3b79f29f950cc64bcec8bf360baf664e0d850a8f3d79db9
   puma (8.1.2) sha256=3a6d9a34c9a4d0175eabd11b703939b5d43ebe08bc2534ac7dfd4df33a6ceedc
   pundit (2.5.2) sha256=e374152baa24f90b630428293faf4b4c5468fc3cc010165f7d8fcb44ce108bbd
   pwned (2.4.1) sha256=e375b45e1cd78aded2c923737f75e09e64bc66582142c144bd85f4ce1fa0955d
