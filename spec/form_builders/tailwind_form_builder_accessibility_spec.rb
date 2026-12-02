@@ -128,21 +128,21 @@ RSpec.describe TailwindFormBuilder, "WCAG AAA accessibility", type: :component d
     it "label for attribute matches input id on text fields" do
       result = parse(tailwind_builder_for.text_field(:first_name))
 
-      expect(result).to have_css("label[for='user_first_name']")
+      expect(result).to have_selector(:label, for: "user_first_name")
       expect(result).to have_css("input#user_first_name")
     end
 
     it "label for attribute matches input id on email fields" do
       result = parse(tailwind_builder_for.email_field(:email_address))
 
-      expect(result).to have_css("label[for='user_email_address']")
+      expect(result).to have_selector(:label, for: "user_email_address")
       expect(result).to have_css("input#user_email_address")
     end
 
     it "label for attribute matches input id on password fields" do
       result = parse(tailwind_builder_for.password_field(:password))
 
-      expect(result).to have_css("label[for='user_password']")
+      expect(result).to have_selector(:label, for: "user_password")
       expect(result).to have_css("input#user_password")
     end
   end
