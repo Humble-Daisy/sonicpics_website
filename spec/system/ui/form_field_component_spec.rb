@@ -15,9 +15,10 @@ require "rails_helper"
 # toggle). No color-contrast exclude — a real contrast failure on the field's text
 # (label / hint / error / input) would still fail this spec.
 RSpec.describe "FormField component accessibility", type: :system do
-  # `let`, not a top-level constant (a constant inside describe leaks to ::SCOPE and
-  # collides across scoped 0b specs → axe scopes to the wrong selector).
-  let(:scope) { [ "#field-scope" ] }
+  # Methods, not constants: describe-level constants land on Object (#607/#608).
+  def scope
+    [ "#field-scope" ]
+  end
 
   it "default: binds the label to the control and passes AAA in both themes" do
     visit "/rails/view_components/ui/form_field_component/default"
