@@ -3,14 +3,16 @@
 require "rails_helper"
 
 RSpec.describe "the Email Flows page" do
-  let(:page) { Rails.root.join("app/docs/user/emails.md").read }
-  let(:mailer_actions) do
+  def sendable_mailer_actions
     Rails.root.glob("app/mailers/*_mailer.rb").map { |path| path.basename(".rb").to_s.camelize.constantize }
       .reject { |mailer| mailer == ApplicationMailer }
       .flat_map { |mailer| mailer.action_methods.map { |action| [ mailer.name, action ] } }
   end
 
   it "names every mailer action the app can send" do
+    page = guide_page_source("user/emails")
+    mailer_actions = sendable_mailer_actions
+
     expect(mailer_actions).to include([ "MagicLinkMailer", "sign_in_link" ])
 
     unlisted = mailer_actions.reject do |mailer, action|
