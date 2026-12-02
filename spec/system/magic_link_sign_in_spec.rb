@@ -30,7 +30,7 @@ RSpec.describe "Magic link sign-in", type: :system do
 
       # The password escape hatch is inline, so the address never rides in a URL.
       expect(page).to have_css("summary", text: I18n.t("sessions.check_email.use_password"))
-      expect(page).to have_no_css("a[href*='email_address=']")
+      expect(page).to have_no_link(href: /email_address=/)
 
       visit magic_link_callback_path(token: token)
       click_button I18n.t("magic_link_callbacks.confirm.sign_in_button")
