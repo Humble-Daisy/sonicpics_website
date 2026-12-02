@@ -73,7 +73,7 @@ RSpec.describe "Invitation decline and block", type: :system do
     expect(url).to be_present
 
     visit URI.parse(url).request_uri
-    expect(page).to have_css("h1", text: I18n.t("invitation_blocks.show.title", inviter: inviter.email_address))
+    expect(page).to have_selector(:element, "h1", text: I18n.t("invitation_blocks.show.title", inviter: inviter.email_address))
     expect(axe_violations_in_both_themes).to be_empty
 
     button_text = I18n.t("invitation_blocks.show.button", inviter: inviter.email_address)
@@ -84,7 +84,7 @@ RSpec.describe "Invitation decline and block", type: :system do
     expect(reached).to be(true), "Tab never reached the block button"
     cdp_press("Enter")
 
-    expect(page).to have_css("h1", text: I18n.t("invitation_blocks.create.blocked_title", inviter: inviter.email_address))
+    expect(page).to have_selector(:element, "h1", text: I18n.t("invitation_blocks.create.blocked_title", inviter: inviter.email_address))
     expect(invitation.reload).to be_declined
     expect(InvitationBlock.exists?(inviter_id: inviter.id, email: invitation.email)).to be(true)
     expect(axe_violations_in_both_themes).to be_empty

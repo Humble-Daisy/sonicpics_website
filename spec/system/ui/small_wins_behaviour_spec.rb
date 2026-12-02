@@ -29,7 +29,7 @@ RSpec.describe "Small-wins behaviour", type: :system do
     it "clears the partial state once the user acts on it" do
       visit "/rails/view_components/ui/checkbox_component/indeterminate"
 
-      find("input[name='all']").click
+      find(:field, name: "all").click
 
       expect(indeterminate?("all")).to be(false)
     end

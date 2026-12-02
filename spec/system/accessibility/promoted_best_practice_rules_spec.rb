@@ -44,7 +44,7 @@ RSpec.describe "Promoted best-practice axe rules", type: :system do
       });
     JS
 
-    expect(page).to have_no_css("h1", wait: 0)
+    expect(page).to have_no_selector(:element, "h1", wait: 0)
     expect(run_axe_audit.fetch("violations").map { |v| v["id"] }).not_to include("page-has-heading-one")
 
     # Restore a real page for the teardown audit rather than leaving it a

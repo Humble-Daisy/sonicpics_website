@@ -23,7 +23,7 @@ RSpec.describe "FormField component accessibility", type: :system do
   it "default: binds the label to the control and passes AAA in both themes" do
     visit "/rails/view_components/ui/form_field_component/default"
 
-    expect(page).to have_css("label[for='preview_email']", text: "Email")
+    expect(page).to have_selector(:label, text: "Email", for: "preview_email")
     expect(page).to have_css("input#preview_email")
     expect_aaa_in_both_themes(include: scope)
   end
