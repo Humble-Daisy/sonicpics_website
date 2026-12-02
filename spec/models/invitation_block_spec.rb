@@ -130,7 +130,7 @@ RSpec.describe InvitationBlock, type: :model do
       expect(block.created_at).to be < 1.hour.ago
     end
 
-    # create_or_find_by! absorbs this inside Rails, so find_or_create_block's RecordNotUnique arm never runs.
+    # Rails' create_or_find_by! absorbs an index collision, so the model has no arm for it.
     it "absorbs a uniqueness race the index catches (T3)" do
       inviter = create(:user)
 
