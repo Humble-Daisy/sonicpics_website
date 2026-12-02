@@ -16,19 +16,19 @@ require "rails_helper"
 RSpec.describe "ScrollArea component accessibility", type: :system do
   # A method, not a top-level constant: a constant in describe leaks to ::SCOPE
   # and points axe at the wrong selector.
-  def scope = [ "[role='region']" ]
+  def region_scope = [ "[role='region']" ]
 
   it "default: the vertical region is a named, focus-ringed tab stop and passes AAA in both themes" do
     visit "/rails/view_components/ui/scroll_area_component/default"
 
     expect(page).to have_css("[role='region'][tabindex='0'][aria-label].focus-ring")
-    expect_aaa_in_both_themes(include: scope)
+    expect_aaa_in_both_themes(include: region_scope)
   end
 
   it "horizontal: the horizontal region is a named, focus-ringed tab stop and passes AAA in both themes" do
     visit "/rails/view_components/ui/scroll_area_component/horizontal"
 
     expect(page).to have_css("[role='region'][tabindex='0'][aria-label].focus-ring")
-    expect_aaa_in_both_themes(include: scope)
+    expect_aaa_in_both_themes(include: region_scope)
   end
 end
