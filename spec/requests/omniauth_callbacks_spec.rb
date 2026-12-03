@@ -1,35 +1,34 @@
 require "rails_helper"
 
 RSpec.describe "OmniAuth Callbacks", type: :request do
-  # Default all existing tests to open signup mode so Branch 3 (new-user OAuth)
-  # tests are unaffected by the invite-only gate added in Task 10.
-  # Explicit invite_only tests are nested in the "SIGNUP_MODE gate" describe below.
-  before { allow(Rails.configuration.x.signup).to receive(:mode).and_return(:open) }
+  def sign_in_as(user)
+    sign_in(user)
+    user
+  end
 
-  let(:google_auth_hash) do
-    OmniAuth::AuthHash.new(
-      provider: "google",
+  def mock_google_auth(uid:, info:, provider: "google", token: "tok", refresh_token: "rtok", expires_at: nil)
+    OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
+      provider: provider,
+      uid: uid,
+      info: info,
+      credentials: { token: token, refresh_token: refresh_token, expires_at: expires_at }
+    )
+  end
+
+  def mock_default_google_auth
+    mock_google_auth(
       uid: "123456",
-      info: {
-        email: "oauth@example.com",
-        first_name: "Jane",
-        last_name: "Doe"
-      },
-      credentials: {
-        token: "mock_token",
-        refresh_token: "mock_refresh",
-        expires_at: 1.hour.from_now.to_i
-      }
+      info: { email: "oauth@example.com", first_name: "Jane", last_name: "Doe" },
+      token: "mock_token", refresh_token: "mock_refresh", expires_at: 1.hour.from_now.to_i
     )
   end
 
   describe "Google OAuth" do
-    before do
-      OmniAuth.config.mock_auth[:google_oauth2] = google_auth_hash
-    end
-
     context "new user" do
       it "creates a user and authentication" do
+        stub_signup_mode(:open)
+        mock_default_google_auth
+
         expect {
           get "/auth/google_oauth2/callback"
         }.to change(User, :count).by(1)
@@ -37,11 +36,18 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "signs in the user" do
+        stub_signup_mode(:open)
+        mock_default_google_auth
+
         get "/auth/google_oauth2/callback"
+
         expect(response).to redirect_to(root_path)
       end
 
       it "leaves exactly one welcome notification on the new account" do
+        stub_signup_mode(:open)
+        mock_default_google_auth
+
         get "/auth/google_oauth2/callback"
 
         registrant = User.find_by(email_address: "oauth@example.com")
@@ -51,9 +57,11 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     context "existing user with matching email and verified email auth" do
-      let!(:user) { create(:user, email_address: "oauth@example.com") }
-
       it "links the OAuth provider to existing user" do
+        stub_signup_mode(:open)
+        mock_default_google_auth
+        user = create(:user, email_address: "oauth@example.com")
+
         expect {
           get "/auth/google_oauth2/callback"
         }.not_to change(User, :count)
@@ -62,6 +70,10 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does not welcome a pre-existing user attaching a provider" do
+        stub_signup_mode(:open)
+        mock_default_google_auth
+        user = create(:user, email_address: "oauth@example.com")
+
         get "/auth/google_oauth2/callback"
 
         expect(Noticed::Notification.where(recipient: user,
@@ -71,32 +83,41 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "signed-in user linking a new provider" do
-    let(:user) { create(:user, :unverified_email) }
-
-    before do
-      sign_in(user)
+    def signed_in_user_presenting_github
+      user = sign_in_as(create(:user, :unverified_email))
       OmniAuth.config.mock_auth[:github] = OmniAuth::AuthHash.new(
         provider: "github",
         uid: "789",
         info: { email: user.email_address, first_name: "Jane", last_name: "Doe" },
         credentials: { token: "token", refresh_token: nil, expires_at: nil }
       )
+      user
     end
 
     it "links the provider to the current user" do
+      stub_signup_mode(:open)
+      user = signed_in_user_presenting_github
+
       expect {
         get "/auth/github/callback"
       }.to change(user.authentications, :count).by(1)
     end
 
     it "does not create a new user" do
+      stub_signup_mode(:open)
+      signed_in_user_presenting_github
+
       expect {
         get "/auth/github/callback"
       }.not_to change(User, :count)
     end
 
     it "redirects to connected accounts" do
+      stub_signup_mode(:open)
+      signed_in_user_presenting_github
+
       get "/auth/github/callback"
+
       expect(response).to redirect_to(settings_connected_accounts_path)
     end
   end
@@ -105,58 +126,49 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   # OmniauthFailuresController#show (#1007).
   describe "OAuth failure" do
     it "redirects with error" do
+      stub_signup_mode(:open)
+
       get "/auth/failure", params: { message: "invalid_credentials" }
+
       expect(response).to redirect_to(new_session_path)
     end
   end
 
   describe "existing OAuth login updates tokens" do
-    let!(:user) { create(:user, :no_authentications, email_address: "returning@example.com") }
-    let!(:auth) do
-      user.authentications.create!(
+    it "updates the OAuth token on re-login" do
+      stub_signup_mode(:open)
+      mock_google_auth(
+        uid: "returning-123",
+        info: { email: "returning@example.com", first_name: "Return", last_name: "User" },
+        token: "new_token", refresh_token: "new_refresh", expires_at: 1.hour.from_now.to_i
+      )
+      user = create(:user, :no_authentications, email_address: "returning@example.com")
+      auth = user.authentications.create!(
         provider: "google",
         uid: "returning-123",
         oauth_token: "old_token",
         verified_at: Time.current
       )
-    end
 
-    before do
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google",
-        uid: "returning-123",
-        info: { email: "returning@example.com", first_name: "Return", last_name: "User" },
-        credentials: { token: "new_token", refresh_token: "new_refresh", expires_at: 1.hour.from_now.to_i }
-      )
-    end
-
-    it "updates the OAuth token on re-login" do
       get "/auth/google_oauth2/callback"
+
       expect(auth.reload.oauth_token).to eq("new_token")
     end
   end
 
   describe "existing OAuth login for a suspended user" do
-    let!(:user) { create(:user, :no_authentications, :suspended, email_address: "suspended-oauth@example.com") }
-    let!(:auth) do
-      user.authentications.create!(
-        provider: "google",
-        uid: "suspended-oauth-123",
-        verified_at: Time.current
-      )
-    end
-
-    before do
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google",
+    it "refuses sign-in with the suspended alert" do
+      stub_signup_mode(:open)
+      mock_google_auth(
         uid: "suspended-oauth-123",
         info: { email: "suspended-oauth@example.com", first_name: "Sus", last_name: "Pended" },
-        credentials: { token: "token", refresh_token: nil, expires_at: nil }
+        token: "token", refresh_token: nil
       )
-    end
+      user = create(:user, :no_authentications, :suspended, email_address: "suspended-oauth@example.com")
+      user.authentications.create!(provider: "google", uid: "suspended-oauth-123", verified_at: Time.current)
 
-    it "refuses sign-in with the suspended alert" do
       get "/auth/google_oauth2/callback"
+
       expect(response).to redirect_to(new_session_path)
       expect(flash[:alert]).to eq(I18n.t("sessions.create.suspended"))
     end
@@ -164,21 +176,17 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
   # The hold refuses the writes that ride on the sign-in, not only the session (#1129).
   describe "a suspended user presenting a new provider with a parked invitation" do
-    let!(:user) { create(:user, :suspended, email_address: "held-oauth@example.com") }
-    let!(:invitation) { create(:invitation, email: "held-oauth@example.com") }
-
-    before do
-      allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only)
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google",
+    it "attaches no provider, accepts no invitation, and shows the suspended alert" do
+      create(:user, :suspended, email_address: "held-oauth@example.com")
+      invitation = create(:invitation, email: "held-oauth@example.com")
+      stub_signup_mode(:invite_only)
+      mock_google_auth(
         uid: "held-oauth-new",
         info: { email: "held-oauth@example.com", first_name: "Held", last_name: "User", email_verified: true },
-        credentials: { token: "token", refresh_token: nil, expires_at: nil }
+        token: "token", refresh_token: nil
       )
       post accept_invitation_path(token: invitation.token)
-    end
 
-    it "attaches no provider, accepts no invitation, and shows the suspended alert" do
       expect { get "/auth/google_oauth2/callback" }
         .not_to change { [ Authentication.count, Membership.count ] }
 
@@ -189,42 +197,45 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "OAuth does not link to unverified email accounts" do
-    let!(:unverified_user) { create(:user, :unverified_email, email_address: "unverified@example.com") }
-
-    before do
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google",
+    it "does not link the OAuth account to the unverified user" do
+      stub_signup_mode(:open)
+      mock_google_auth(
         uid: "new-oauth-123",
         info: { email: "unverified@example.com", first_name: "Evil", last_name: "User" },
-        credentials: { token: "token", refresh_token: nil, expires_at: nil }
+        token: "token", refresh_token: nil
       )
-    end
+      unverified_user = create(:user, :unverified_email, email_address: "unverified@example.com")
 
-    it "does not link the OAuth account to the unverified user" do
       get "/auth/google_oauth2/callback"
-      # The unverified user should NOT have a Google authentication linked
+
       expect(unverified_user.authentications.google.count).to eq(0)
     end
   end
 
   describe "OAuth with existing unverified account (C1: collision rescue)" do
-    let!(:unverified_user) { create(:user, :unverified_email, email_address: "existing@example.com") }
-
-    before do
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google",
+    def mock_collision_auth
+      mock_google_auth(
         uid: "collision-123",
         info: { email: "existing@example.com", first_name: "Test", last_name: "User" },
-        credentials: { token: "token", refresh_token: nil, expires_at: nil }
+        token: "token", refresh_token: nil
       )
     end
 
     it "redirects with helpful message instead of crashing" do
+      stub_signup_mode(:open)
+      mock_collision_auth
+      create(:user, :unverified_email, email_address: "existing@example.com")
+
       get "/auth/google_oauth2/callback"
+
       expect(response).to redirect_to(new_session_path)
     end
 
     it "does not create a duplicate user" do
+      stub_signup_mode(:open)
+      mock_collision_auth
+      create(:user, :unverified_email, email_address: "existing@example.com")
+
       expect {
         get "/auth/google_oauth2/callback"
       }.not_to change(User, :count)
@@ -232,17 +243,16 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "OAuth creates user without a password" do
-    before do
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google",
+    it "creates a passwordless user" do
+      stub_signup_mode(:open)
+      mock_google_auth(
         uid: "passwordless-oauth-123",
         info: { email: "passwordless@example.com", first_name: "No", last_name: "Pass" },
-        credentials: { token: "token", refresh_token: nil, expires_at: nil }
+        token: "token", refresh_token: nil
       )
-    end
 
-    it "creates a passwordless user" do
       get "/auth/google_oauth2/callback"
+
       user = User.find_by(email_address: "passwordless@example.com")
       expect(user).to be_present
       expect(user.password_digest).to be_nil
@@ -250,17 +260,16 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "OAuth with missing last_name falls back to 'User'" do
-    before do
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google",
+    it "falls back to 'User' for blank last_name and blank name" do
+      stub_signup_mode(:open)
+      mock_google_auth(
         uid: "no-last-name-456",
         info: { email: "nolastname@example.com", first_name: "Only", last_name: "", name: "" },
-        credentials: { token: "token", refresh_token: nil, expires_at: nil }
+        token: "token", refresh_token: nil
       )
-    end
 
-    it "falls back to 'User' for blank last_name and blank name" do
       get "/auth/google_oauth2/callback"
+
       user = User.find_by(email_address: "nolastname@example.com")
       expect(user).to be_present
       expect(user.last_name).to eq("User")
@@ -268,17 +277,16 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "OAuth with missing name fields" do
-    before do
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google",
+    it "falls back to defaults for missing name" do
+      stub_signup_mode(:open)
+      mock_google_auth(
         uid: "no-name-123",
         info: { email: "noname@example.com", first_name: nil, last_name: "Smith", name: "" },
-        credentials: { token: "token", refresh_token: nil, expires_at: nil }
+        token: "token", refresh_token: nil
       )
-    end
 
-    it "falls back to defaults for missing name" do
       get "/auth/google_oauth2/callback"
+
       user = User.find_by(email_address: "noname@example.com")
       expect(user).to be_present
       expect(user.first_name).to eq("User")
@@ -286,45 +294,57 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "re-OAuth on existing pending authentication" do
-    let(:user) { create(:user, :no_authentications, email_address: "bob@example.com") }
-    let!(:pending_auth) do
+    def user_with_pending_google
+      user = create(:user, :no_authentications, email_address: "bob@example.com")
       user.authentications.create!(
         provider: "google", uid: "google-pending",
         email: "bob.work@gmail.com",
         verified_at: nil
       )
+      user
     end
 
-    before do
-      OmniAuth.config.test_mode = true
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google", uid: "google-pending",
-        info: { email: "bob.work@gmail.com" },
-        credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
-      )
+    def mock_pending_google_auth
+      mock_google_auth(uid: "google-pending", info: { email: "bob.work@gmail.com" })
     end
 
     it "enqueues a fresh verification email" do
+      stub_signup_mode(:open)
+      mock_pending_google_auth
+      user_with_pending_google
+
       expect {
         get "/auth/google_oauth2/callback"
       }.to have_enqueued_mail(AuthenticationMailer, :link_verification_email)
     end
 
     it "refuses to sign in (does NOT create a session)" do
+      stub_signup_mode(:open)
+      mock_pending_google_auth
+      user_with_pending_google
+
       get "/auth/google_oauth2/callback"
+
       expect(response).to redirect_to(new_session_path)
       expect(flash[:notice]).to eq(I18n.t("omniauth_callbacks.create.pending_resent", email: "bob.work@gmail.com"))
     end
 
     context "when the user is signed in as the rightful owner" do
-      before { sign_in(user) }
-
       it "redirects to connected accounts (not new_session_path)" do
+        stub_signup_mode(:open)
+        mock_pending_google_auth
+        sign_in(user_with_pending_google)
+
         get "/auth/google_oauth2/callback"
+
         expect(response).to redirect_to(settings_connected_accounts_path)
       end
 
       it "still sends a fresh verification email" do
+        stub_signup_mode(:open)
+        mock_pending_google_auth
+        sign_in(user_with_pending_google)
+
         expect {
           get "/auth/google_oauth2/callback"
         }.to have_enqueued_mail(AuthenticationMailer, :link_verification_email)
@@ -333,98 +353,112 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "re-OAuth on existing pending authentication when OAuth email has changed" do
-    # Documents current behavior: the existing pending row's email is preserved
-    # on token regeneration. The new OAuth email from the strategy is ignored.
-    # If we ever decide to update email-on-re-OAuth, this test should be
-    # updated rather than silently changing behavior.
-    let(:user) { create(:user, :no_authentications, email_address: "dean@example.com") }
-    let!(:dean_pending) do
-      user.authentications.create!(
+    # Pins current behavior: re-OAuth keeps the pending row's original email and ignores
+    # the strategy's new one. Change this test deliberately if that ever changes.
+    def signed_in_with_pending_google
+      user = create(:user, :no_authentications, email_address: "dean@example.com")
+      pending = user.authentications.create!(
         provider: "google", uid: "dean-google-uid",
         email: "dean.original@gmail.com",
         verified_at: nil
       )
+      sign_in(user)
+      pending
     end
 
-    before do
-      sign_in(user)
-      OmniAuth.config.test_mode = true
-      # Same UID, but new email from Google
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google", uid: "dean-google-uid",
-        info: { email: "dean.updated@gmail.com" },
-        credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
-      )
+    # Same UID, but new email from Google
+    def mock_updated_email_google_auth
+      mock_google_auth(uid: "dean-google-uid", info: { email: "dean.updated@gmail.com" })
     end
 
     it "preserves the original email on the pending row (does not adopt the new OAuth email)" do
+      stub_signup_mode(:open)
+      mock_updated_email_google_auth
+      dean_pending = signed_in_with_pending_google
+
       get "/auth/google_oauth2/callback"
+
       expect(dean_pending.reload.email).to eq("dean.original@gmail.com")
     end
 
     it "references the original email in the flash notice" do
+      stub_signup_mode(:open)
+      mock_updated_email_google_auth
+      signed_in_with_pending_google
+
       get "/auth/google_oauth2/callback"
+
       expect(flash[:notice]).to eq(I18n.t("omniauth_callbacks.create.pending_resent", email: "dean.original@gmail.com"))
     end
   end
 
   describe "cross-user collision when existing auth is pending (security)" do
-    let(:alice) { create(:user, :no_authentications, email_address: "alice@example.com") }
-    let(:eve) { create(:user, :no_authentications, email_address: "eve@example.com") }
-    let!(:alices_pending) do
+    def eve_signed_in_against_alices_pending_google
+      alice = create(:user, :no_authentications, email_address: "alice@example.com")
       alice.authentications.create!(
         provider: "google", uid: "alice-google-uid",
         email: "alice.work@gmail.com",
         verified_at: nil
       )
+      sign_in(create(:user, :no_authentications, email_address: "eve@example.com"))
     end
 
-    before do
-      sign_in(eve)
-      OmniAuth.config.test_mode = true
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google", uid: "alice-google-uid",
-        info: { email: "alice.work@gmail.com" },
-        credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
-      )
+    def mock_alice_pending_google_auth
+      mock_google_auth(uid: "alice-google-uid", info: { email: "alice.work@gmail.com" })
     end
 
     it "does NOT enqueue a verification email to Alice" do
+      stub_signup_mode(:open)
+      mock_alice_pending_google_auth
+      eve_signed_in_against_alices_pending_google
+
       expect {
         get "/auth/google_oauth2/callback"
       }.not_to have_enqueued_mail(AuthenticationMailer, :link_verification_email)
     end
 
     it "redirects Eve with a collision alert (not pending_resent)" do
+      stub_signup_mode(:open)
+      mock_alice_pending_google_auth
+      eve_signed_in_against_alices_pending_google
+
       get "/auth/google_oauth2/callback"
+
       expect(flash[:alert]).to eq(I18n.t("omniauth_callbacks.create.collision_other_user", provider: "Google"))
     end
   end
 
+  # Alice holds the verified "shared-uid" Google link; Eve signs in and presents it.
+  def alice_linked_while_eve_signs_in(**alice_attrs)
+    alice = create(:user, :no_authentications, email_address: "alice@example.com", **alice_attrs)
+    alice.authentications.create!(provider: "google", uid: "shared-uid",
+      email: "alice@example.com", verified_at: Time.current)
+    sign_in(create(:user, :no_authentications, email_address: "eve@example.com"))
+    alice
+  end
+
+  def mock_shared_uid_google_auth
+    mock_google_auth(uid: "shared-uid", info: { email: "alice@example.com" })
+  end
+
   describe "cross-user collision" do
-    let(:alice) { create(:user, :no_authentications, email_address: "alice@example.com") }
-    let(:eve)   { create(:user, :no_authentications, email_address: "eve@example.com") }
-
-    before do
-      alice.authentications.create!(provider: "google", uid: "shared-uid",
-        email: "alice@example.com", verified_at: Time.current)
-      sign_in(eve)
-      OmniAuth.config.test_mode = true
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google", uid: "shared-uid",
-        info: { email: "alice@example.com" },
-        credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
-      )
-    end
-
     it "does not transfer Alice's auth to Eve" do
+      stub_signup_mode(:open)
+      mock_shared_uid_google_auth
+      alice = alice_linked_while_eve_signs_in
+
       expect {
         get "/auth/google_oauth2/callback"
       }.not_to change { alice.authentications.find_by(provider: "google").user_id }
     end
 
     it "redirects Eve with collision_other_user alert" do
+      stub_signup_mode(:open)
+      mock_shared_uid_google_auth
+      alice_linked_while_eve_signs_in
+
       get "/auth/google_oauth2/callback"
+
       expect(flash[:alert]).to eq(I18n.t("omniauth_callbacks.create.collision_other_user", provider: "Google"))
     end
   end
@@ -440,28 +474,20 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       Rails.cache = original
     end
 
-    let(:alice) { create(:user, :no_authentications, email_address: "alice@example.com", first_name: "Alice") }
-    let(:eve)   { create(:user, :no_authentications, email_address: "eve@example.com") }
-
-    before do
-      alice.authentications.create!(provider: "google", uid: "shared-uid",
-        email: "alice@example.com", verified_at: Time.current)
-      sign_in(eve)
-      OmniAuth.config.test_mode = true
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google", uid: "shared-uid",
-        info: { email: "alice@example.com" },
-        credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
-      )
-    end
-
     it "enqueues a collision_alert email to the legitimate owner" do
+      stub_signup_mode(:open)
+      mock_shared_uid_google_auth
+      alice = alice_linked_while_eve_signs_in(first_name: "Alice")
+
       expect {
         get "/auth/google_oauth2/callback"
       }.to have_enqueued_mail(AuthenticationMailer, :collision_alert).with(alice, "Google")
     end
 
     it "drops further alerts to the same recipient once the per-recipient cap is hit" do
+      stub_signup_mode(:open)
+      mock_shared_uid_google_auth
+      alice_linked_while_eve_signs_in(first_name: "Alice")
       EmailRecipientThrottle::CAP.times { get "/auth/google_oauth2/callback" }
 
       expect {
@@ -471,219 +497,272 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "Google OAuth with strategy-default provider name (production behavior)" do
-    let(:user) { create(:user, :no_authentications, email_address: "rachel@example.com") }
-
-    before do
-      sign_in(user)
-      OmniAuth.config.test_mode = true
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google_oauth2",  # ← matches what the real strategy emits
+    # provider "google_oauth2" is what the real strategy emits
+    def mock_strategy_default_google_auth
+      mock_google_auth(
+        provider: "google_oauth2",
         uid: "google-oauth2-prod-1",
         info: { email: "rachel@example.com", name: "Rachel" },
-        credentials: { token: "tok", refresh_token: "rtok", expires_at: 1.hour.from_now.to_i }
+        expires_at: 1.hour.from_now.to_i
       )
     end
 
     it "creates the auth with the canonical 'google' provider value" do
+      stub_signup_mode(:open)
+      mock_strategy_default_google_auth
+      user = sign_in_as(create(:user, :no_authentications, email_address: "rachel@example.com"))
+
       get "/auth/google_oauth2/callback"
+
       auth = user.authentications.find_by(provider: "google")
       expect(auth).to be_present
       expect(auth.provider).to eq("google")
     end
 
     it "redirects to connected accounts (auto-verified path: emails match)" do
+      stub_signup_mode(:open)
+      mock_strategy_default_google_auth
+      sign_in(create(:user, :no_authentications, email_address: "rachel@example.com"))
+
       get "/auth/google_oauth2/callback"
+
       expect(response).to redirect_to(settings_connected_accounts_path)
       expect(flash[:notice]).to eq(I18n.t("omniauth_callbacks.create.linked", provider: "Google"))
     end
   end
 
   describe "signed-in user linking (verified flow)" do
-    let(:user) { create(:user, :no_authentications, email_address: "alice@home.com") }
-
-    before do
-      sign_in(user)
-      OmniAuth.config.test_mode = true
+    def signed_in_alice
+      sign_in_as(create(:user, :no_authentications, email_address: "alice@home.com"))
     end
 
-
     context "when OAuth email matches user's primary email" do
-      before do
-        OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-          provider: "google", uid: "google-1",
+      def mock_matching_email_google_auth
+        mock_google_auth(
+          uid: "google-1",
           info: { email: "alice@home.com", name: "Alice" },
-          credentials: { token: "tok", refresh_token: "rtok", expires_at: 1.hour.from_now.to_i }
+          expires_at: 1.hour.from_now.to_i
         )
       end
 
       it "creates the auth as verified immediately" do
+        stub_signup_mode(:open)
+        mock_matching_email_google_auth
+        user = signed_in_alice
+
         get "/auth/google_oauth2/callback"
+
         auth = user.authentications.find_by(provider: "google")
-        expect(auth).to be_verified      end
+        expect(auth).to be_verified
+      end
 
       it "redirects to connected accounts with linked notice" do
+        stub_signup_mode(:open)
+        mock_matching_email_google_auth
+        signed_in_alice
+
         get "/auth/google_oauth2/callback"
+
         expect(response).to redirect_to(settings_connected_accounts_path)
         expect(flash[:notice]).to eq(I18n.t("omniauth_callbacks.create.linked", provider: "Google"))
       end
     end
 
     context "when OAuth email differs from user's primary email" do
-      before do
-        OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-          provider: "google", uid: "google-1",
+      def mock_differing_email_google_auth
+        mock_google_auth(
+          uid: "google-1",
           info: { email: "alice.work@gmail.com", name: "Alice" },
-          credentials: { token: "tok", refresh_token: "rtok", expires_at: 1.hour.from_now.to_i }
+          expires_at: 1.hour.from_now.to_i
         )
       end
 
       it "creates the auth as pending (verified_at nil)" do
+        stub_signup_mode(:open)
+        mock_differing_email_google_auth
+        user = signed_in_alice
+
         get "/auth/google_oauth2/callback"
+
         auth = user.authentications.find_by(provider: "google")
-        expect(auth.verified_at).to be_nil      end
+        expect(auth.verified_at).to be_nil
+      end
 
       it "captures the OAuth email on the auth row" do
+        stub_signup_mode(:open)
+        mock_differing_email_google_auth
+        user = signed_in_alice
+
         get "/auth/google_oauth2/callback"
+
         auth = user.authentications.find_by(provider: "google")
         expect(auth.email).to eq("alice.work@gmail.com")
       end
 
       it "enqueues the verification email" do
+        stub_signup_mode(:open)
+        mock_differing_email_google_auth
+        signed_in_alice
+
         expect {
           get "/auth/google_oauth2/callback"
         }.to have_enqueued_mail(AuthenticationMailer, :link_verification_email)
       end
 
       it "redirects to connected accounts with pending banner flash" do
+        stub_signup_mode(:open)
+        mock_differing_email_google_auth
+        signed_in_alice
+
         get "/auth/google_oauth2/callback"
+
         expect(response).to redirect_to(settings_connected_accounts_path)
         expect(flash[:notice]).to eq(I18n.t("omniauth_callbacks.create.pending", email: "alice.work@gmail.com", provider: "Google"))
       end
     end
 
     context "when user already has an authentication for this provider" do
-      before do
+      def signed_in_alice_with_google
+        user = signed_in_alice
         user.authentications.create!(provider: "google", uid: "old-uid",
           email: "alice@home.com", verified_at: Time.current)
-        OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-          provider: "google", uid: "google-different-uid",
-          info: { email: "alice@home.com" },
-          credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
-        )
+        user
+      end
+
+      def mock_different_uid_google_auth
+        mock_google_auth(uid: "google-different-uid", info: { email: "alice@home.com" })
       end
 
       it "does not create a second authentication" do
+        stub_signup_mode(:open)
+        mock_different_uid_google_auth
+        user = signed_in_alice_with_google
+
         expect {
           get "/auth/google_oauth2/callback"
         }.not_to change { user.authentications.count }
       end
 
       it "redirects with already_linked alert" do
+        stub_signup_mode(:open)
+        mock_different_uid_google_auth
+        signed_in_alice_with_google
+
         get "/auth/google_oauth2/callback"
+
         expect(flash[:alert]).to eq(I18n.t("omniauth_callbacks.create.already_linked", provider: "Google"))
       end
     end
 
     context "when OAuth email matches user's primary email with different case" do
-      before do
-        OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-          provider: "google", uid: "google-case-1",
-          info: { email: "Alice@Home.com", name: "Alice" },
-          credentials: { token: "tok", refresh_token: "rtok", expires_at: 1.hour.from_now.to_i }
-        )
-      end
-
       it "auto-verifies (case-insensitive comparison)" do
+        stub_signup_mode(:open)
+        mock_google_auth(
+          uid: "google-case-1",
+          info: { email: "Alice@Home.com", name: "Alice" },
+          expires_at: 1.hour.from_now.to_i
+        )
+        user = signed_in_alice
+
         get "/auth/google_oauth2/callback"
+
         auth = user.authentications.find_by(provider: "google")
-        expect(auth).to be_verified      end
+        expect(auth).to be_verified
+      end
     end
 
     context "when OAuth email matches user's primary email in a different Unicode form (NFC vs NFD)" do
-      # Both sides are visually identical "café@example.com" but byte-different:
-      # the user's stored email is NFC ("é" as U+00E9 single codepoint), and the
-      # OAuth strategy supplies NFD ("e" + U+0301 combining acute). Without
-      # canonical normalization, the simple `.downcase ==` would treat them as
-      # different and force the user through the "unknown email" verification
-      # flow on every OAuth sign-in — bad UX for international users.
-      let(:user) { create(:user, :no_authentications, email_address: "café@example.com") }
-      # Explicitly NFD-encode: "é" decomposes to "e" + combining acute (U+0301).
-      let(:nfd_email) { "café@example.com".unicode_normalize(:nfd) }
-
-      before do
-        OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-          provider: "google", uid: "google-unicode-1",
-          info: { email: nfd_email, name: "Café User" },
-          credentials: { token: "tok", refresh_token: "rtok", expires_at: 1.hour.from_now.to_i }
-        )
+      # Stored email is NFC, the strategy's is NFD: visually identical, byte-different, so a
+      # plain `.downcase ==` would force every OAuth sign-in through unknown-email verification.
+      def nfd_email
+        "café@example.com".unicode_normalize(:nfd)
       end
 
       it "auto-verifies (NFC-normalized comparison via EmailNormalizer)" do
-        # Sanity: the OAuth-supplied email is genuinely a different byte sequence
-        # than the user's stored email, even though they're visually identical.
+        stub_signup_mode(:open)
+        mock_google_auth(
+          uid: "google-unicode-1",
+          info: { email: nfd_email, name: "Café User" },
+          expires_at: 1.hour.from_now.to_i
+        )
+        user = sign_in_as(create(:user, :no_authentications, email_address: "café@example.com"))
         expect(nfd_email.bytesize).not_to eq(user.email_address.bytesize)
 
         get "/auth/google_oauth2/callback"
 
         auth = user.authentications.find_by(provider: "google")
-        expect(auth).to be_verified      end
+        expect(auth).to be_verified
+      end
     end
 
     context "when OAuth email is missing" do
-      before do
-        OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-          provider: "google", uid: "google-noemail-1",
-          info: { email: nil, name: "Alice" },
-          credentials: { token: "tok", refresh_token: nil, expires_at: nil }
-        )
+      def mock_missing_email_google_auth
+        mock_google_auth(uid: "google-noemail-1", info: { email: nil, name: "Alice" }, refresh_token: nil)
       end
 
       it "does not create an authentication" do
+        stub_signup_mode(:open)
+        mock_missing_email_google_auth
+        signed_in_alice
+
         expect {
           get "/auth/google_oauth2/callback"
         }.not_to change { Authentication.count }
       end
 
       it "does not enqueue any mail" do
+        stub_signup_mode(:open)
+        mock_missing_email_google_auth
+        signed_in_alice
+
         expect {
           get "/auth/google_oauth2/callback"
         }.not_to have_enqueued_mail(AuthenticationMailer, :link_verification_email)
       end
 
       it "redirects with linking_failed alert" do
+        stub_signup_mode(:open)
+        mock_missing_email_google_auth
+        signed_in_alice
+
         get "/auth/google_oauth2/callback"
+
         expect(flash[:alert]).to include("couldn't link")
       end
     end
   end
 
   describe "signed-in user re-OAuthing with different OAuth account while pending exists" do
-    let(:user) { create(:user, :no_authentications, email_address: "carol@home.com") }
-    let!(:carols_pending) do
+    def signed_in_carol_with_pending_google
+      user = create(:user, :no_authentications, email_address: "carol@home.com")
       user.authentications.create!(
         provider: "google", uid: "google-account-A",
         email: "carol.work@gmail.com",
         verified_at: nil
       )
+      sign_in_as(user)
     end
 
-    before do
-      sign_in(user)
-      OmniAuth.config.test_mode = true
-      # User picks a DIFFERENT Google account this time (different UID)
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google", uid: "google-account-B",
-        info: { email: "carol.personal@gmail.com" },
-        credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
-      )
+    # User picks a DIFFERENT Google account this time (different UID)
+    def mock_other_account_google_auth
+      mock_google_auth(uid: "google-account-B", info: { email: "carol.personal@gmail.com" })
     end
 
     it "alerts about the pending link with the affected email (not 'already linked')" do
+      stub_signup_mode(:open)
+      mock_other_account_google_auth
+      signed_in_carol_with_pending_google
+
       get "/auth/google_oauth2/callback"
+
       expect(flash[:alert]).to eq(I18n.t("omniauth_callbacks.create.pending_in_progress", provider: "Google", email: "carol.work@gmail.com"))
     end
 
     it "does not create a new authentication" do
+      stub_signup_mode(:open)
+      mock_other_account_google_auth
+      user = signed_in_carol_with_pending_google
+
       expect {
         get "/auth/google_oauth2/callback"
       }.not_to change { user.authentications.count }
@@ -691,141 +770,170 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "production-style AuthHash with strategy-default provider name" do
-    # Regression: omniauth-google-oauth2 strategy emits provider: "google_oauth2"
-    # in production, but our enum stores "google". The controller must normalize
-    # the strategy-name to the enum value before any DB lookup or write.
-    let(:user) { create(:user, :no_authentications, email_address: "carol@home.com") }
-
-    before do
-      sign_in(user)
-      OmniAuth.config.test_mode = true
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
+    # Regression: the strategy emits provider "google_oauth2" but the enum stores "google";
+    # the controller normalizes before any DB lookup or write.
+    def mock_production_style_google_auth
+      mock_google_auth(
         provider: "google_oauth2",
         uid: "google-prod-1",
         info: { email: "carol@home.com", name: "Carol" },
-        credentials: { token: "tok", refresh_token: "rtok", expires_at: 1.hour.from_now.to_i }
+        expires_at: 1.hour.from_now.to_i
       )
     end
 
     it "does not raise and creates a verified google authentication" do
+      stub_signup_mode(:open)
+      mock_production_style_google_auth
+      user = sign_in_as(create(:user, :no_authentications, email_address: "carol@home.com"))
+
       expect {
         get "/auth/google_oauth2/callback"
       }.to change { user.authentications.where(provider: "google").count }.by(1)
     end
 
     it "redirects to connected accounts with linked notice (Google, not Google Oauth2)" do
+      stub_signup_mode(:open)
+      mock_production_style_google_auth
+      sign_in(create(:user, :no_authentications, email_address: "carol@home.com"))
+
       get "/auth/google_oauth2/callback"
+
       expect(response).to redirect_to(settings_connected_accounts_path)
       expect(flash[:notice]).to eq(I18n.t("omniauth_callbacks.create.linked", provider: "Google"))
     end
   end
 
   describe "OAuth provider explicitly reports email as unverified (info.email_verified: false)" do
-    # Google's omniauth strategy can set info.email_verified: false for
-    # unverified Google accounts. Refusing to trust that flag here prevents
-    # account-takeover where an attacker creates an unverified Google account
-    # matching a victim's existing email and auto-links to them.
-
-
+    # Distrusting email_verified: false blocks takeover via an unverified Google account
+    # created with a victim's address.
     context "signed-in user linking, OAuth email matches primary email" do
-      let(:user) { create(:user, :no_authentications, email_address: "linker@example.com") }
+      def signed_in_linker
+        sign_in_as(create(:user, :no_authentications, email_address: "linker@example.com"))
+      end
 
-      before do
-        sign_in(user)
-        OmniAuth.config.test_mode = true
-        OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-          provider: "google", uid: "linker-google-uid",
-          info: { email: "linker@example.com", email_verified: false },
-          credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
-        )
+      def mock_unverified_linker_google_auth
+        mock_google_auth(uid: "linker-google-uid", info: { email: "linker@example.com", email_verified: false })
       end
 
       it "does NOT auto-verify the new authentication (creates as pending)" do
+        stub_signup_mode(:open)
+        mock_unverified_linker_google_auth
+        user = signed_in_linker
+
         expect {
           get "/auth/google_oauth2/callback"
         }.to change { user.authentications.where(provider: "google").count }.by(1)
 
         auth = user.authentications.find_by(provider: "google")
-        expect(auth.verified_at).to be_nil      end
+        expect(auth.verified_at).to be_nil
+      end
 
       it "sends a verification email" do
+        stub_signup_mode(:open)
+        mock_unverified_linker_google_auth
+        signed_in_linker
+
         expect {
           get "/auth/google_oauth2/callback"
         }.to have_enqueued_mail(AuthenticationMailer, :link_verification_email)
       end
 
       it "redirects to connected accounts with the pending notice (not the linked notice)" do
+        stub_signup_mode(:open)
+        mock_unverified_linker_google_auth
+        signed_in_linker
+
         get "/auth/google_oauth2/callback"
+
         expect(response).to redirect_to(settings_connected_accounts_path)
         expect(flash[:notice]).to eq(I18n.t("omniauth_callbacks.create.pending", email: "linker@example.com", provider: "Google"))
       end
     end
 
     context "new user signup with no existing user matching the email" do
-      before do
-        OmniAuth.config.test_mode = true
-        OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-          provider: "google", uid: "newbie-google-uid",
-          info: { email: "newbie@example.com", first_name: "New", last_name: "Bie", email_verified: false },
-          credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
+      def mock_unverified_newbie_google_auth
+        mock_google_auth(
+          uid: "newbie-google-uid",
+          info: { email: "newbie@example.com", first_name: "New", last_name: "Bie", email_verified: false }
         )
       end
 
       it "creates the user but with a pending (not auto-verified) authentication" do
+        stub_signup_mode(:open)
+        mock_unverified_newbie_google_auth
+
         expect {
           get "/auth/google_oauth2/callback"
         }.to change(User, :count).by(1)
           .and change(Authentication, :count).by(1)
 
         auth = Authentication.find_by(provider: "google", uid: "newbie-google-uid")
-        expect(auth.verified_at).to be_nil      end
+        expect(auth.verified_at).to be_nil
+      end
 
       it "sends a verification email" do
+        stub_signup_mode(:open)
+        mock_unverified_newbie_google_auth
+
         expect {
           get "/auth/google_oauth2/callback"
         }.to have_enqueued_mail(AuthenticationMailer, :link_verification_email)
       end
 
       it "does NOT sign the user in (redirects to sign-in, not root)" do
+        stub_signup_mode(:open)
+        mock_unverified_newbie_google_auth
+
         get "/auth/google_oauth2/callback"
+
         expect(response).to redirect_to(new_session_path)
         expect(flash[:notice]).to eq(I18n.t("omniauth_callbacks.create.unverified_email_pending", email: "newbie@example.com"))
       end
     end
 
     context "new user signup matching an existing user's email (account takeover risk)" do
-      let!(:victim) { create(:user, email_address: "victim@example.com") }
-
-      before do
-        OmniAuth.config.test_mode = true
-        # Attacker controls an unverified Google account using victim's email.
-        OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-          provider: "google", uid: "attacker-google-uid",
-          info: { email: "victim@example.com", email_verified: false },
-          credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
-        )
+      # Attacker controls an unverified Google account using victim's email.
+      def mock_attacker_google_auth
+        mock_google_auth(uid: "attacker-google-uid", info: { email: "victim@example.com", email_verified: false })
       end
 
       it "does NOT link the new Google authentication to the victim's account" do
+        stub_signup_mode(:open)
+        mock_attacker_google_auth
+        victim = create(:user, email_address: "victim@example.com")
+
         expect {
           get "/auth/google_oauth2/callback"
         }.not_to change { victim.authentications.count }
       end
 
       it "does NOT create any authentication" do
+        stub_signup_mode(:open)
+        mock_attacker_google_auth
+        create(:user, email_address: "victim@example.com")
+
         expect {
           get "/auth/google_oauth2/callback"
         }.not_to change(Authentication, :count)
       end
 
       it "does NOT create a new user (User uniqueness on email_address blocks the create)" do
+        stub_signup_mode(:open)
+        mock_attacker_google_auth
+        create(:user, email_address: "victim@example.com")
+
         expect {
           get "/auth/google_oauth2/callback"
         }.not_to change(User, :count)
       end
 
       it "redirects to sign-in with a generic linking-failed alert (does not leak that the email exists)" do
+        stub_signup_mode(:open)
+        mock_attacker_google_auth
+        create(:user, email_address: "victim@example.com")
+
         get "/auth/google_oauth2/callback"
+
         expect(response).to redirect_to(new_session_path)
         expect(flash[:alert]).to include(I18n.t("omniauth_callbacks.create.linking_failed"))
       end
@@ -835,16 +943,13 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   describe "OAuth provider explicitly reports email as verified (info.email_verified: true) — regression" do
     # Sanity: when the provider explicitly affirms verification, behavior is
     # unchanged from the pre-gate path (auto-verify, sign in).
-    before do
-      OmniAuth.config.test_mode = true
-      OmniAuth.config.mock_auth[:google_oauth2] = OmniAuth::AuthHash.new(
-        provider: "google", uid: "verified-google-uid",
-        info: { email: "verified@example.com", first_name: "Veri", last_name: "Fied", email_verified: true },
-        credentials: { token: "tok", refresh_token: "rtok", expires_at: nil }
-      )
-    end
-
     it "creates the user with an auto-verified authentication and signs them in" do
+      stub_signup_mode(:open)
+      mock_google_auth(
+        uid: "verified-google-uid",
+        info: { email: "verified@example.com", first_name: "Veri", last_name: "Fied", email_verified: true }
+      )
+
       expect {
         get "/auth/google_oauth2/callback"
       }.to change(User, :count).by(1)
@@ -856,25 +961,25 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "SIGNUP_MODE gate behavior" do
-    let(:auth_hash) do
-      OmniAuth::AuthHash.new(
-        provider: "google",
+    def park_invitation(workspace, email)
+      invitation = create(:invitation, invitable: workspace, email: email)
+      post accept_invitation_path(token: invitation.token)
+      invitation
+    end
+
+    def mock_gate_test_google_auth
+      mock_google_auth(
         uid: "gate-test-uid",
         info: { email: "newuser@example.com", first_name: "New", last_name: "User", email_verified: true },
-        credentials: { token: "tok", refresh_token: "rtok", expires_at: 1.hour.from_now.to_i }
+        expires_at: 1.hour.from_now.to_i
       )
     end
 
-    before do
-      OmniAuth.config.test_mode = true
-      OmniAuth.config.mock_auth[:google_oauth2] = auth_hash
-    end
-
-
     context "when SIGNUP_MODE is :invite_only with no token (Branch 3, new user)" do
-      before { allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only) }
-
       it "redirects with 303 and creates no User or Authentication" do
+        stub_signup_mode(:invite_only)
+        mock_gate_test_google_auth
+
         expect {
           get "/auth/google_oauth2/callback"
         }.not_to change(User, :count)
@@ -887,14 +992,12 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     context "when SIGNUP_MODE is :invite_only with a valid invitation token in session (Branch 3, allowed)" do
-      let(:invitation) { create(:invitation, email: "newuser@example.com") }
-
-      before do
-        allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only)
-        post accept_invitation_path(token: invitation.token)
-      end
-
       it "creates a new user via OAuth and signs in" do
+        stub_signup_mode(:invite_only)
+        mock_gate_test_google_auth
+        invitation = create(:invitation, email: "newuser@example.com")
+        post accept_invitation_path(token: invitation.token)
+
         expect {
           get "/auth/google_oauth2/callback"
         }.to change(User, :count).by(1)
@@ -903,25 +1006,20 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
 
     # === CRITICAL REGRESSION: Branch 1 (existing identity) must NOT be blocked ===
     describe "Invited new-user OAuth signup (verified email)" do
-      let(:workspace) { create(:workspace) }
-      let(:invitation) { create(:invitation, invitable: workspace, email: "newoauth@example.com") }
-
-      let(:invited_auth_hash) do
-        OmniAuth::AuthHash.new(
-          provider: "google",
+      def mock_invited_verified_google_auth
+        mock_google_auth(
           uid: "999888",
           info: { email: "newoauth@example.com", first_name: "New", last_name: "OAuth", email_verified: true },
-          credentials: { token: "tk", refresh_token: "rt", expires_at: 1.hour.from_now.to_i }
+          token: "tk", refresh_token: "rt", expires_at: 1.hour.from_now.to_i
         )
       end
 
-      before do
-        allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only)
-        OmniAuth.config.mock_auth[:google_oauth2] = invited_auth_hash
-        post accept_invitation_path(token: invitation.token)
-      end
-
       it "creates the user, accepts the invitation, and adds workspace membership" do
+        stub_signup_mode(:invite_only)
+        mock_invited_verified_google_auth
+        workspace = create(:workspace)
+        invitation = park_invitation(workspace, "newoauth@example.com")
+
         expect {
           get "/auth/google_oauth2/callback"
         }.to change(User, :count).by(1)
@@ -933,41 +1031,42 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "signs the user in" do
+        stub_signup_mode(:invite_only)
+        mock_invited_verified_google_auth
+        park_invitation(create(:workspace), "newoauth@example.com")
+
         get "/auth/google_oauth2/callback"
+
         expect(response).to redirect_to(root_path)
       end
     end
 
     describe "Invited new-user OAuth signup (UNverified email)" do
-      let(:workspace) { create(:workspace) }
-      let(:invitation) { create(:invitation, invitable: workspace, email: "unverified@example.com") }
-
-      let(:google_unverified_hash) do
-        OmniAuth::AuthHash.new(
-          provider: "google",
+      def mock_invited_unverified_google_auth
+        mock_google_auth(
           uid: "777666",
           info: { email: "unverified@example.com", first_name: "Pending", last_name: "Verify", email_verified: false },
-          credentials: { token: "tk2", refresh_token: "rt2", expires_at: 1.hour.from_now.to_i }
+          token: "tk2", refresh_token: "rt2", expires_at: 1.hour.from_now.to_i
         )
       end
 
-      before do
-        allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only)
-        OmniAuth.config.test_mode = true
-        OmniAuth.config.mock_auth[:google_oauth2] = google_unverified_hash
-        post accept_invitation_path(token: invitation.token)
-      end
-
-      after { OmniAuth.config.mock_auth[:google_oauth2] = nil }
-
       it "creates the user and a pending Authentication" do
+        stub_signup_mode(:invite_only)
+        mock_invited_unverified_google_auth
+        park_invitation(create(:workspace), "unverified@example.com")
+
         expect {
           get "/auth/google_oauth2/callback"
         }.to change(User, :count).by(1).and change(Authentication, :count).by(1)
       end
 
       it "persists the invitation token on the pending Authentication" do
+        stub_signup_mode(:invite_only)
+        mock_invited_unverified_google_auth
+        invitation = park_invitation(create(:workspace), "unverified@example.com")
+
         get "/auth/google_oauth2/callback"
+
         new_user = User.find_by(email_address: "unverified@example.com")
         auth = new_user.authentications.last
         expect(auth.pending_invitation_token).to eq(invitation.token)
@@ -975,46 +1074,48 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
       end
 
       it "does NOT consume the invitation yet (deferred to verification)" do
+        stub_signup_mode(:invite_only)
+        mock_invited_unverified_google_auth
+        invitation = park_invitation(create(:workspace), "unverified@example.com")
+
         get "/auth/google_oauth2/callback"
+
         expect(invitation.reload).to be_pending
         expect(invitation.reload.accepted_at).to be_nil
       end
 
       it "clears the session token after persisting onto the Authentication" do
+        stub_signup_mode(:invite_only)
+        mock_invited_unverified_google_auth
+        park_invitation(create(:workspace), "unverified@example.com")
+
         get "/auth/google_oauth2/callback"
+
         expect(session[:pending_invitation_token]).to be_nil
       end
 
       it "does NOT sign the user in (verification still required)" do
+        stub_signup_mode(:invite_only)
+        mock_invited_unverified_google_auth
+        park_invitation(create(:workspace), "unverified@example.com")
+
         get "/auth/google_oauth2/callback"
+
         expect(response).to redirect_to(new_session_path)
       end
     end
 
     context "when SIGNUP_MODE is :invite_only and an existing user signs in via OAuth (Branch 1)" do
-      let!(:user) { create(:user, :no_authentications) }
-      let!(:authentication) do
-        user.authentications.create!(
-          provider: "google",
-          uid: "existing-gate-uid",
-          verified_at: Time.current
-        )
-      end
-      let(:existing_auth_hash) do
-        OmniAuth::AuthHash.new(
-          provider: "google",
+      it "signs in the existing user without creating a new one" do
+        stub_signup_mode(:invite_only)
+        user = create(:user, :no_authentications)
+        user.authentications.create!(provider: "google", uid: "existing-gate-uid", verified_at: Time.current)
+        mock_google_auth(
           uid: "existing-gate-uid",
           info: { email: user.email_address },
-          credentials: { token: "tok", refresh_token: nil, expires_at: nil }
+          token: "tok", refresh_token: nil
         )
-      end
 
-      before do
-        OmniAuth.config.mock_auth[:google_oauth2] = existing_auth_hash
-        allow(Rails.configuration.x.signup).to receive(:mode).and_return(:invite_only)
-      end
-
-      it "signs in the existing user without creating a new one" do
         expect {
           get "/auth/google_oauth2/callback"
         }.not_to change(User, :count)
@@ -1025,53 +1126,41 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
   end
 
   describe "verified-email OAuth signup with a pending open-link join token" do
-    let(:join_workspace) { create(:workspace, join_policy: :open_link) }
-    let(:join_link) { create(:workspace_join_link, workspace: join_workspace) }
+    def park_join_token
+      # default_self_join_role calls Role.find_by!(slug: "member") — ensure it exists.
+      Role.find_or_create_by!(slug: "member", workspace_id: nil) { |r| r.name = "Member" }
+      join_workspace = create(:workspace, join_policy: :open_link)
+      join_link = create(:workspace_join_link, workspace: join_workspace)
+      post workspace_join_path(workspace_slug: join_workspace.slug, token: join_link.plaintext_token)
+      join_link
+    end
 
-    let(:join_oauth_hash) do
-      OmniAuth::AuthHash.new(
-        provider: "google",
+    # Permit :open_link at both the instance level (SignupPolicy) and the
+    # workspace level (validates join_policy_must_be_permitted_by_instance).
+    def configure_open_link_joins
+      allow(Rails.configuration.x.signup).to receive(:permitted_join_strategies)
+        .and_return([ :invite, :open_link ])
+      stub_signup_mode(:open)
+    end
+
+    def mock_join_google_auth
+      mock_google_auth(
         uid: "join-oauth-uid-123",
-        info: {
-          email: "joinoauth@example.com",
-          first_name: "Join",
-          last_name: "OAuth",
-          email_verified: true
-        },
-        credentials: {
-          token: "join_tok",
-          refresh_token: "join_rtok",
-          expires_at: 1.hour.from_now.to_i
-        }
+        info: { email: "joinoauth@example.com", first_name: "Join", last_name: "OAuth", email_verified: true },
+        token: "join_tok", refresh_token: "join_rtok", expires_at: 1.hour.from_now.to_i
       )
     end
 
-    before do
-      # Permit :open_link at both the instance level (SignupPolicy) and the
-      # workspace level (validates join_policy_must_be_permitted_by_instance).
-      allow(Rails.configuration.x.signup).to receive(:permitted_join_strategies)
-        .and_return([ :invite, :open_link ])
-      allow(Rails.configuration.x.signup).to receive(:mode).and_return(:open)
-      # default_self_join_role calls Role.find_by!(slug: "member") — ensure it exists.
-      Role.find_or_create_by!(slug: "member", workspace_id: nil) { |r| r.name = "Member" }
-
-      OmniAuth.config.test_mode = true
-      OmniAuth.config.mock_auth[:google_oauth2] = join_oauth_hash
-      # POST to the join route — sets session[:pending_join_token].
-      post workspace_join_path(workspace_slug: join_workspace.slug, token: join_link.plaintext_token)
-    end
-
-
-    # What Workspace::AdmissionError buys (#689): OauthLink's rescue enumerated
-    # the three admission outcomes by hand, so a fourth would escape the PORO
-    # and 500 the callback instead of becoming an :failed outcome.
+    # #689: OauthLink once enumerated the admission outcomes by hand, so a new
+    # one would 500 the callback instead of becoming a :failed outcome.
     context "when #admit raises an admission outcome this code predates" do
-      before do
+      it "reports a failed link rather than erroring out" do
+        configure_open_link_joins
+        mock_join_google_auth
         stub_const("Workspace::FifthOutcome", Class.new(Workspace::AdmissionError))
         allow_any_instance_of(Workspace).to receive(:admit).and_raise(Workspace::FifthOutcome)
-      end
+        join_workspace = park_join_token.workspace
 
-      it "reports a failed link rather than erroring out" do
         get "/auth/google_oauth2/callback"
 
         expect(response).to redirect_to(new_session_path)
@@ -1082,6 +1171,10 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     it "creates the user, auto-verifies the authentication, and admits them as a member" do
+      configure_open_link_joins
+      mock_join_google_auth
+      join_workspace = park_join_token.workspace
+
       expect {
         get "/auth/google_oauth2/callback"
       }.to change(User, :count).by(1)
@@ -1092,11 +1185,13 @@ RSpec.describe "OmniAuth Callbacks", type: :request do
     end
 
     context "when the verified email belongs to a PRE-EXISTING user (drive-by join, FU-1)" do
-      let!(:existing_user) do
-        create(:user, email_address: "joinoauth@example.com")
-      end
-
       it "signs them in but does NOT force-join them; the token stays parked for re-consent" do
+        configure_open_link_joins
+        mock_join_google_auth
+        join_link = park_join_token
+        join_workspace = join_link.workspace
+        existing_user = create(:user, email_address: "joinoauth@example.com")
+
         expect {
           get "/auth/google_oauth2/callback"
         }.not_to change(User, :count)

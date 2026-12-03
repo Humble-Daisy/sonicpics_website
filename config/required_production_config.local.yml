@@ -1,0 +1,2 @@
+exclusions:
+  KAMAL_HOST: "The deploy host's name for config/deploy.yml, read from fnox.toml on the deploying machine; never a server-side input"

@@ -1,6 +1,6 @@
 ---
 title: Deployment
-description: Deploy ModelRails to production with Kamal — SQLite topology, Solid Queue graduation path, SSL configuration, and the runtime invariants that keep deploys safe.
+description: Deploy ModelRails to production with Kamal and deploy from CI, plus the SQLite topology, SSL setup and the invariants that keep deploys safe.
 keywords: kamal deploy production self-hosted fnox age secrets sqlite solid queue single-host stop_timeout graduation rolling deploy ssl https proxy registry github container preflight rails_host placeholder
 ---
 
@@ -26,7 +26,8 @@ The template ships these defaults safely; you only need to think about them when
 
 These steps go from a fresh fork to a deployed app you can trust, in order,
 and each one ends with a check. They assume one cloud server and one person
-deploying from a laptop. Three sections after them add to the path:
+deploying from a laptop. Four sections after them add to the path:
+[Keep deploy secrets in fnox](#keep-deploy-secrets-in-fnox),
 [More than one person deploys](#more-than-one-person-deploys),
 [Hardware you run yourself](#hardware-you-run-yourself), and
 [Changing the registry](#changing-the-registry), for the one default you may
@@ -73,12 +74,13 @@ Rent a Linux server (a current Ubuntu LTS image works) and note whether it is
   `~/.ssh/known_hosts`. Keep the file: CI needs it in
   [step 6](#6-deploy-from-ci). A staging server gets its own.
 - **A folder for backups.** Once a day the app backs up its database and
-  uploaded files to a folder you name. A folder on the server's own disk is
-  enough to start; a second drive, a NAS, or later a bucket survive more
-  ([Back up the database](#back-up-the-database)):
+  uploaded files to `/srv/backups/<your_app>`, the folder `config/deploy.yml`
+  ships mounted. A folder on the server's own disk is enough to start; a
+  second drive, a NAS, or later a bucket survive more
+  ([Back up the database](backups)):
 
   ```bash
-  mkdir -p /srv/backups && chown 1000:1000 /srv/backups
+  install -d -o 1000 -g 1000 /srv/backups/<your_app>
   ```
 
 Check: `ssh root@<server-ip> docker version` prints the server's Docker
@@ -91,7 +93,7 @@ has a provider console to recover it. A machine you run yourself needs more:
 
 ### 2. Configure `config/deploy.yml`
 
-[Forking](forking) already had you rename `service:`, `image:` and the volume.
+`bin/fork` already renamed `service:`, `image:` and the volume.
 Now set the server, the domain and the architecture:
 
 ```yaml
@@ -109,12 +111,12 @@ builder:
 
 volumes:
   - "modelrails_base_storage:/rails/storage"
-  - "/srv/backups:/backups"    # the folder from step 1
+  - "/srv/backups/modelrails_base:/backups"   # ships set; the folder from step 1
 
 env:
   clear:
     RAILS_HOST: app.yourdomain.com
-    BACKUP_PATH: /backups
+    BACKUP_PATH: /backups      # ships set
 ```
 
 - **`proxy:`** turns on HTTPS. A deploy without it reports healthy while
@@ -122,8 +124,9 @@ env:
 - **`RAILS_HOST`** is the host every email link is built from. Production
   refuses to boot without it ([Production preflight](#production-preflight)).
 - **`BACKUP_PATH`** is where the folder from step 1 appears inside the
-  container. Without it production still boots, and its log says backups are
-  off ([Back up the database](#back-up-the-database)).
+  container. It ships set, so backups run from the first deploy; remove it
+  and production still boots, and its log says backups are off
+  ([Back up the database](backups)).
 - **`registry:`** stays as shipped. `localhost:5555` is Kamal's local
   registry: Kamal runs a registry on the machine doing the deploy, and the
   server pulls the new image from it through the deploy's SSH connection. No
@@ -137,21 +140,43 @@ env:
 With the shipped local registry, a deploy needs one secret: `RAILS_MASTER_KEY`,
 the key that decrypts the production credentials. The template uses
 per-environment credentials, so the key is `config/credentials/production.key`,
-not the single `config/master.key` a default `rails new` would use. If you
-haven't made the production credentials yet, do it now
-([Forking](forking#bootstrap-secrets-and-configuration)):
+not the single `config/master.key` a default `rails new` would use.
 
-1. `bin/rails credentials:edit --environment production` creates the key and
-   the encrypted file.
-2. Paste in the block `bin/rails db:encryption:init` prints. Production
-   refuses to boot without it.
-3. Commit `config/credentials/production.yml.enc`. Kamal builds the image from
+`bin/production-setup` does this step for you: it runs `bin/mail-setup`, which
+creates the production credentials, then `bin/encryption-setup`, which adds
+the encryption keys, then `bin/fnox-setup`, which keeps the key in
+[fnox](#keep-deploy-secrets-in-fnox). That's step 4 of
+the [quickstart](quickstart). To make the credentials by hand instead:
+
+1. Run `bin/rails db:encryption:init` and keep its output on screen. It
+   prints three keys once and stores them nowhere.
+2. Run `bin/rails credentials:edit --environment production`. The first time,
+   it creates the key and the encrypted file, then opens the file in your
+   editor. An editor that opens its own window, such as VS Code, needs a wait
+   flag, or Rails saves the file before you've typed anything:
+
+   ```bash
+   EDITOR="code --wait" bin/rails credentials:edit --environment production
+   ```
+
+3. Paste in the keys from step 1, from the `active_record_encryption:` line
+   down, and save. Production refuses to boot without them.
+   [What production credentials hold](#what-production-credentials-hold) shows
+   the output, the finished file, and where every other value comes from.
+4. Commit `config/credentials/production.yml.enc`. Kamal builds the image from
    a clone of the commit, so anything uncommitted never reaches the server; the
    key stays out of git.
 
+Check: before that commit, `git status -u` lists
+`config/credentials/production.yml.enc` and not `production.key`, and
+`git check-ignore config/credentials/production.key` prints the key's path,
+which means git ignores it.
+
 `.kamal/secrets` takes `RAILS_MASTER_KEY` from the deploying environment when it
-is set and not blank, which is how CI passes it, and otherwise reads the key
-file, so your laptop deploys with nothing to set.
+is set and not blank, which is how CI passes it. Otherwise it asks fnox, if you
+[keep deploy secrets in fnox](#keep-deploy-secrets-in-fnox), and then reads the
+key file, so your laptop deploys with nothing to set. Without fnox installed,
+that middle step finds nothing and the key file is used.
 
 **Back the key up in a password manager now.** Without it nobody can decrypt
 the credentials, and the encrypted file in git is useless. When a second person
@@ -183,6 +208,74 @@ itself lives, in order of preference:
 3. **An exported shell variable**, if you must — but keep it out of your shell
    profile. Anything exported there is inherited by *every* process you launch
    and shows up in process-environment dumps.
+
+#### What production credentials hold
+
+Every input production needs, credentials and otherwise, is listed on
+[What production needs](required-production-config); `bin/rails deploy:check`
+reports which of them your deploy is still missing.
+
+`bin/rails db:encryption:init` prints a sentence, then the keys:
+
+```text
+Add this entry to the credentials of the target environment:
+
+active_record_encryption:
+  primary_key: EXAMPLEprimaryKey000000000000000
+  deterministic_key: EXAMPLEdeterministicKey000000000
+  key_derivation_salt: EXAMPLEkeyDerivationSalt00000000
+```
+
+Copy the last four lines, from `active_record_encryption:` down, and leave the
+sentence out. The values are random and new on every run, so copy them from
+your own terminal, never from this page.
+
+With the mail login from [Configure outbound mail](#4-configure-outbound-mail)
+added too, the finished file looks like this, with your own values in it.
+`smtp:` and `active_record_encryption:` start at the left edge, and the names
+under them are indented two spaces. Without that indent, they become separate
+top-level names that the app never reads.
+
+```yaml
+# A new file starts with Rails' commented-out examples; they can stay.
+secret_key_base: 3c5e…the 128 characters Rails wrote, left as they are
+
+smtp:
+  user_name: EXAMPLE-postmark-server-api-token
+  password: EXAMPLE-postmark-server-api-token
+
+active_record_encryption:
+  primary_key: EXAMPLEprimaryKey000000000000000
+  deterministic_key: EXAMPLEdeterministicKey000000000
+  key_derivation_salt: EXAMPLEkeyDerivationSalt00000000
+```
+
+Every production deploy needs these:
+
+| Key | Where it comes from | Can it be regenerated? | Where it's backed up |
+| --- | --- | --- | --- |
+| `secret_key_base` | Written by `credentials:edit` when it creates the file | Yes, but a new value signs everyone out, because it signs the session cookie | Inside `production.yml.enc`, in git |
+| `smtp.user_name`, `smtp.password` | Your mail provider. For Postmark, the server's Server API token, the same value in both, under Servers → your server → API Tokens | Yes: make a new token at the provider, put it in both, and deploy | Inside `production.yml.enc`; the provider can show the token again |
+| `active_record_encryption.primary_key`, `deterministic_key` and `key_derivation_salt` | `bin/rails db:encryption:init`, which prints them once and stores them nowhere else | No, once production has encrypted data: new keys can't read what the old ones wrote | Only inside `production.yml.enc` |
+| `production.key`, the file that opens all of the above | Created by `credentials:edit` along with the encrypted file | No: a new key can't open the old file, so every value above would have to be made again | In your password manager, never in git |
+
+Everything inside `production.yml.enc` is only as safe as `production.key`:
+lose the key, and the copy in git can't be opened.
+
+These are optional. The app reads each one only when it's there:
+
+| Key | Where it comes from | Can it be regenerated? | Where it's backed up |
+| --- | --- | --- | --- |
+| `mailer.from` | Your choice of sender address. `MAIL_FROM` in `config/deploy.yml` overrides it, and with neither set the sender is `noreply@` your `RAILS_HOST` | Yes, any time | Inside `production.yml.enc` |
+| `oauth.google.client_id`, `oauth.google.client_secret` | A Google OAuth client ([OAuth Setup](local-development#oauth-setup-optional)) | Yes, at Google; replace both | Inside `production.yml.enc` |
+| `oauth.github.client_id`, `oauth.github.client_secret` | A GitHub OAuth app ([OAuth Setup](local-development#oauth-setup-optional)) | Yes, at GitHub; replace both | Inside `production.yml.enc` |
+| `object_storage.access_key_id`, `object_storage.secret_access_key` | Your backup bucket's provider ([Move to a bucket](backups#move-to-a-bucket-when-the-data-matters)) | Yes, at the provider | Inside `production.yml.enc` |
+| `aws.access_key_id`, `aws.secret_access_key` | AWS. Only the commented-out `amazon:` service in `config/storage.yml` reads them | Yes, at AWS | Inside `production.yml.enc` |
+
+**Never leave a placeholder under `oauth:`.** The sign-in page offers a
+provider's button as soon as its `client_id` is present, whatever the value
+(`app/helpers/oauth_helper.rb:11`), so a placeholder ships a button that fails.
+Leave the whole section out until you have real values.
 
 #### Credentials per deploy
 
@@ -223,10 +316,21 @@ the box through Action Mailer, so a deployment with no mail server boots,
 reports healthy at `/up`, and nobody can sign in. The preflight guard refuses
 that boot, which is why this step sits before the first deploy.
 
+**The quick way:** the first time, run `bin/production-setup`, as in
+[Quickstart §4](quickstart#4-production-secrets-and-mail). It runs
+`bin/mail-setup`, which asks for your provider and login, writes them to the
+production credentials and `config/deploy.yml`, and closes by saying what to
+commit, what production still refuses and how to prove delivery. It then sets
+up the encryption keys production also needs to boot. Later, run
+`bin/mail-setup` on its own to swap providers or replace a login. The recipes
+below are the same steps by hand.
+
 Mail leaves over SMTP. Where it goes comes from the environment and how it
 signs in comes from the credentials, which keep every app-runtime secret.
 Every provider named below speaks SMTP, so moving between them is a change of
-values, never of code:
+values, never of code. That's also why the Postmark recipe below uses
+Postmark's SMTP option, not the `postmark-rails` gem from Postmark's own Rails
+guide, which sends through Postmark's API. The settings:
 
 | Setting | Where | Meaning | Default |
 | --- | --- | --- | --- |
@@ -251,7 +355,8 @@ Transactional only, and free to validate on: the developer tier sends a
 small number of messages a month at no cost, and the first paid tier covers
 thousands. Check the current limits on their pricing page.
 
-1. Create a server for this app and keep its **Server API token**.
+1. Create a server for this app and keep its **Server API token**, under
+   Servers → your server → API Tokens.
 2. Add your domain under Sender Signatures and publish the two DNS records it
    gives you (DKIM and Return-Path). Wait for both to verify.
 3. Put the token in the production credentials twice, as both halves of the
@@ -266,6 +371,15 @@ thousands. Check the current limits on their pricing page.
 
 `SMTP_ADDRESS` is already `smtp.postmarkapp.com` and the port `587`. Messages go
 to the server's default transactional stream.
+
+**A new Postmark account is reviewed before it can mail anyone outside your own
+domain.** Until then, a banner on the dashboard reads "To help speed up the
+approval process … set up email authentication for" a domain. That banner means
+the account isn't approved yet. The domain it names is the one in the address
+you signed up with, which may not be your app's domain. While you wait, test
+only with an address at the domain you verified in step 2, with an inbox you
+can actually read. That includes the first account you sign in with: use an
+address there, or wait for approval before expecting its sign-in mail.
 
 #### Amazon SES over SMTP, the second recipe
 
@@ -286,6 +400,13 @@ settings; the differences are where the values come from.
    SMTP_ADDRESS: email-smtp.eu-central-1.amazonaws.com
    SMTP_PORT: 587
    ```
+
+#### Any other SMTP server
+
+Set `SMTP_ADDRESS` and `SMTP_PORT`, and put the login in the credentials as above.
+The app always signs in with `:plain` over STARTTLS. Port 465, which uses implicit
+TLS, needs a change to `lib/mail_delivery.rb`. A relay that takes no login needs that
+and a change to the boot check, which refuses a blank login.
 
 #### Domain authentication, whichever provider
 
@@ -313,9 +434,52 @@ campaign should never cost a sign-in link its reputation.
   exceed the hours it takes to run one. Deliverability — IP reputation,
   warm-up, blocklists — is the cost that moves from the provider to you.
 
-To check a deployment: request a magic link for your own address and read the
-mail. If nothing arrives, `kamal app logs` shows the failed job with the
+To check a deployment: request a magic link for an account that exists and read
+the mail. With invite-only sign-up, an address with no account gets the normal page
+and no email, so create your account first
+([Day one](operations#day-one-on-an-invite-only-instance)) and test other addresses
+by inviting them. If nothing arrives, `kamal app logs` shows the failed job with the
 provider's response.
+
+#### Open sign-up
+
+`SIGNUP_MODE: open` under `env.clear` lets anyone register, so the app sends mail to
+any address it's given. The template limits requests per IP and per recipient, but
+has no daily ceiling and no bot check, so a wave of signups across many addresses
+can reach your provider's complaint limits. Add those before opening sign-up on an
+app whose provider account you share with other apps.
+
+#### Separating kinds of mail later
+
+Transactional mail is all the template ships. When an app starts sending
+another kind, such as a broadcast, give that mailer its own settings. Nothing
+else changes, and a mailer that declares nothing stays on the settings above:
+
+```ruby
+class BroadcastMailer < ApplicationMailer
+  self.smtp_settings = MailDelivery.smtp_settings.merge(
+    address: ENV["BROADCAST_SMTP_ADDRESS"],
+    user_name: Rails.application.credentials.dig(:smtp_broadcast, :user_name),
+    password: Rails.application.credentials.dig(:smtp_broadcast, :password)
+  )
+  self.deliver_later_queue_name = :low
+end
+```
+
+Then add those settings, and publish that kind's DNS on its own subdomain.
+
+- **Blank settings:** `merge` overrides even with `nil`, so a mailer with blank
+  settings can't fall through to the transactional login. A mailer that leaves
+  this block out does send as transactional.
+- **The boot check:** it stays about sign-in. A broken broadcast setup doesn't
+  stop the app booting; it shows up as that mailer's failed jobs.
+- **The queue:** a subclass inherits `mailers`, the queue sign-in mail is claimed
+  from first, so a large send without its own queue would hold up sign-in links.
+- **A provider's streams:** if a provider selects a stream by header, add
+  `default "Header-Name": "value"` to the mailer, using the name from its docs.
+- **No usable SMTP:** set `self.delivery_method` in that mailer for production
+  only, and add the provider's gem. Set unconditionally, it overrides `:test` and
+  the development delivery method, so those environments could send real mail.
 
 ### 5. Point DNS, then deploy
 
@@ -328,7 +492,7 @@ bin/kamal setup     # First time only
 bin/kamal deploy    # Every deploy after
 ```
 
-CI verifies your production image builds on every pull request that touches a build input (the `image_scan` workflow's cold build) and on every push to `main` (the `docker_build` workflow; see [Getting Started](/docs/developer/getting-started)), and the pre-push hook runs the same build locally when you change one, so the first time you run `kamal deploy` you're not also debugging Dockerfile issues.
+CI verifies your production image builds on every pull request that touches a build input (the `image_scan` workflow's cold build) and on every push to `main` (the `docker_build` check; see [Checks on GitHub](/docs/developer/checks-on-github)), and the pre-push hook runs the same build locally when you change one, so the first time you run `kamal deploy` you're not also debugging Dockerfile issues.
 
 Check: `curl -s -o /dev/null -w '%{http_code}\n' https://app.yourdomain.com/up`
 prints `200`, and the site loads in a browser. Then take the first backup by
@@ -357,7 +521,7 @@ from `next` by `bin/release cut` ([Releasing](releasing)).
 | `main` | production (`bin/kamal deploy`) | `DEPLOY_PRODUCTION=true` |
 | `release/**` | staging (`bin/kamal deploy -d staging`) | `DEPLOY_STAGING=true` |
 
-Until a variable is `true`, its deploy is skipped. Each job runs in the GitHub
+Until a variable is `true`, its deploy is skipped. [How changes ship](changing-the-defaults#how-changes-ship) says where to set one. Each job runs in the GitHub
 environment of the same name (`production` or `staging`). Give each one these
 secrets:
 
@@ -388,202 +552,71 @@ The runner reaches the server the way your laptop does, over SSH open to the
 internet with keys only. If SSH is reachable only over a private network, the
 runner joins that network first: [SSH over a private network](#ssh-over-a-private-network).
 
-## Back up the database
+## Backups
 
-Once a day, `DatabaseBackupJob` makes one file holding the database and the
-uploaded files, and stores it in a folder or a bucket. The database copy comes
-from SQLite's own `VACUUM INTO`, which takes a consistent copy while the app
-keeps writing, and is checked with SQLite's integrity check before it's kept.
+Set a backup destination before real people put real data in. [Backups](backups) covers the daily backup, moving it to a bucket, checking it runs, and restoring.
 
-Production boots without a destination, so an idea you're still testing can
-ship first. Until you set one, the boot log and every scheduled run say
-"Backups are off", and `backup:status` says the same. Set one before real
-people put real data in.
+## Keep deploy secrets in fnox
 
-- **Backed up:** `storage/production.sqlite3`, which holds every account,
-  workspace and record, and the uploaded files beside it on the storage volume.
-- **Not needed:** the cache and cable databases, which rebuild themselves.
-- **An accepted loss:** the queue database. Jobs waiting at the moment of a
-  disaster are lost; recurring ones run again on schedule.
-- **How much you can lose:** up to a day. `BACKUP_SCHEDULE` takes any schedule
-  Solid Queue reads, such as `every hour` or `every day at 4am`, under
-  `env.clear` in `config/deploy.yml`. Each backup holds every uploaded file, so
-  a frequent schedule multiplies the space a large upload folder takes.
-- **The key that opens them:** a backup decrypts only with `production.key`,
-  so keep that key in your password manager, off the server.
-
-### Start with a folder
-
-Set `BACKUP_PATH` to a folder the container can write to. Where that folder
-lives decides what the backups survive:
-
-| The folder is on | It survives | It doesn't survive |
-| --- | --- | --- |
-| The server's own disk, such as `/srv/backups` | a bad migration, a deleted record | a dead disk |
-| A second drive, or a NAS on your network | a dead server disk | a fire, flood or theft that takes the site |
-| A bucket elsewhere ([next section](#move-to-a-bucket-when-the-data-matters)) | losing the whole site | |
-
-On the server, make the folder and let the container's user, uid 1000, write
-to it. For a NAS or a drive, mount it there first so it comes back at boot
-(NFS or SMB in `/etc/fstab`).
-
-```bash
-ssh root@<server-ip> "mkdir -p /srv/backups && chown 1000:1000 /srv/backups"
-```
-
-Then pass it into the container and point `BACKUP_PATH` at it in
-`config/deploy.yml`:
-
-```yaml
-volumes:
-  - "modelrails_base_storage:/rails/storage"
-  - "/srv/backups:/backups"
-
-env:
-  clear:
-    BACKUP_PATH: /backups
-```
-
-- **Retention:** after each backup the app deletes that deployment's backups
-  older than `BACKUP_RETENTION_DAYS`, 30 unless you set it. That means the
-  server can delete its own backups, so on a NAS turn on its snapshots, which
-  the server can't reach, against someone who breaks in.
-- **On the database's disk:** when the folder shares a disk with the database,
-  every backup logs a warning and `backup:status` repeats it. The backup still
-  runs. That's expected for `/srv/backups`. For a NAS it means the drive isn't
-  mounted, and the backups are landing on the server's own disk.
-
-The backups sit in the folder as ordinary files, under `backups/<deployment>/`,
-so you can copy them anywhere by hand.
-
-### Move to a bucket when the data matters
-
-A bucket with a different company from your server's survives losing the
-whole site. It costs a little each month, which is why it's the second step,
-not the first. Remove `BACKUP_PATH`, name the bucket under `env.clear`, and put
-its key in `bin/rails credentials:edit --environment production`:
-
-```yaml
-env:
-  clear:
-    OBJECT_STORAGE_BUCKET: yourapp-backups
-    OBJECT_STORAGE_REGION: eu-central-003
-    OBJECT_STORAGE_ENDPOINT: https://s3.eu-central-003.backblazeb2.com
-```
-
-```yaml
-object_storage:
-  access_key_id: ...
-  secret_access_key: ...
-```
-
-Production refuses to boot with a bucket that's missing its region or key, or
-with both `BACKUP_PATH` and a bucket set.
-
-| Provider | `OBJECT_STORAGE_REGION` | `OBJECT_STORAGE_ENDPOINT` |
-| --- | --- | --- |
-| Backblaze B2 | the bucket's region, such as `eu-central-003` | `https://s3.<region>.backblazeb2.com` |
-| Cloudflare R2 | `auto` | `https://<account-id>.r2.cloudflarestorage.com` |
-| Hetzner Object Storage | the location, such as `fsn1` | `https://<location>.your-objectstorage.com` |
-| Amazon S3 | the bucket's region, such as `eu-central-1` | leave it unset |
-
-A server you run yourself, such as Garage, usually also needs
-`OBJECT_STORAGE_FORCE_PATH_STYLE: "true"`.
-
-- **The key:** scope it as narrowly as the provider allows, to this one bucket
-  and, where the provider can, without permission to delete. The app only
-  uploads and downloads, so a key taken from the server can't erase the
-  history.
-- **Retention:** give the bucket a lifecycle rule that deletes objects under
-  `backups/` after 30 days, or whatever window you want. The bucket deletes old
-  backups, not the app, which is what lets the key go without delete
-  permission.
-
-Each backup is `backups/<deployment>/<time>.tar.gz`, and
-`backups/<deployment>/latest` names the newest. The deployment is
-`production`, or the credentials a deploy runs on (`staging`), so staging can
-share the bucket, or the folder, without touching production's backups.
-
-### Check it runs
-
-`bin/kamal app exec "bin/rails backup:status"` names the latest backup, and
-its time should be within your schedule, a day by default. A backup that fails
-is a failed `DatabaseBackupJob`; the next scheduled run tries again.
-
-### Restore
-
-A restore replaces the live database, so the app stops for it:
-
-```bash
-bin/kamal app stop
-bin/kamal app exec "bin/rails backup:restore"   # the latest backup
-bin/kamal app start
-```
-
-To go further back, name a backup from the folder or the bucket's listing:
-
-```bash
-bin/kamal app exec "bin/rails 'backup:restore[backups/production/2026-11-01T020005Z.tar.gz]'"
-```
-
-The restore checks the backup's database with SQLite's integrity check before
-it touches anything. It then brings back any uploaded file that's missing, and
-moves the current database aside, with its WAL files, as
-`production.sqlite3.before-restore-<time>`, so a restore can itself be undone.
-Delete that file once you're sure.
-
-The same restore moves an app to a new server: deploy there, copy a backup
-into its folder under the same name, and restore it by that name.
-
-**Practise a restore before you need one.** Run it once on staging or a
-throwaway server, and write down the date. A backup nobody has restored is
-a hope, not a backup.
-
-## More than one person deploys
-
-Once a second person deploys, the production key has to reach them, and it
-has to stop working for them when they leave. Sending the key file in chat
-does the first and can never do the second. The template's pattern for this
-is [fnox](https://fnox.jdx.dev): the deploy secrets live in the repository,
-encrypted, and each person and each CI runner decrypts them with a key of its
-own.
+[fnox](https://fnox.jdx.dev) keeps deploy secrets in the repository,
+encrypted, so any machine holding your identity can deploy. Without it, the
+production key lives in one file on your laptop,
+`config/credentials/production.key`, and a deploy from anywhere else needs
+that file copied there. It also
+keeps a public repository from showing where you deploy, and it's how the
+template shares deploy secrets when
+[more than one person deploys](#more-than-one-person-deploys).
 
 Rails credentials don't change; they stay the source of truth for everything
 the app reads at runtime. fnox holds only what a deploy needs from outside
-them: the production key, staging's key, and a registry token if you have one.
-Three words carry the rest of this section:
+them: the production key, staging's key, the deploy host if you hide it, and a
+registry token if you have one. Two words carry the rest of this section:
 
 - **Identity**: your private key, `~/.config/fnox/age.txt`. It never leaves
   your machine; back it up in a password manager.
 - **Recipient**: the public half of an identity, listed in `fnox.toml`. Every
   value is encrypted to every recipient.
-- **Runner**: a CI job that deploys. It gets an identity of its own.
 
 The template ships no `fnox.toml`, because one would carry another app's
 recipients and ciphertext into every fork. Git and Docker already ignore
-`fnox.local.toml` and `age.txt`.
+`fnox.local.toml` and `age.txt`. It does ship the step that reads fnox:
+`.kamal/secrets` asks fnox for the production key after the environment and
+before the key file, and that step finds nothing until you set fnox up.
 
 ### Set it up
 
-The first person installs the tools and makes an identity:
+`mise.toml` pins `age` and `fnox`, so `mise install` puts both in place. Then:
 
 ```bash
-mise use fnox age && mise lock fnox age
+bin/fnox-setup
+```
+
+It reuses your identity, or makes one; writes `fnox.toml` with a production
+and a staging provider, each listing you; and stores production's key, and
+staging's once staging has one. Run it again any time:
+it only does what's missing, and it refuses to change a `fnox.toml` that
+doesn't list you. `bin/production-setup` runs it as its last step.
+
+To do the same by hand, make an identity:
+
+```bash
 mkdir -p ~/.config/fnox
 age-keygen -o ~/.config/fnox/age.txt    # prints your recipient, age1…
 fnox init --skip-wizard
 ```
 
-Replace the new `fnox.toml` with two recipient lists, one per environment.
-Everyone who can decrypt a value under one provider can decrypt all of them,
-so production gets a provider of its own: then a staging runner, or someone who
-deploys only staging, can never open production's key.
+Replace the new `fnox.toml` with one recipient list per environment, each
+holding the `age1…` line `age-keygen` printed. Everyone who can decrypt a value
+under one provider can decrypt all of them, so production gets a provider of
+its own: then a staging runner, or someone who deploys only staging, can never
+open production's key. Without a staging destination, leave out
+`age-staging`.
 
 ```toml
 [providers.age-production]
 type = "age"
 recipients = [
-  "age1…", # you
+  "age1…", # you: your public key
 ]
 
 [providers.age-staging]
@@ -593,30 +626,89 @@ recipients = [
 ]
 ```
 
-Store each key with its provider, pasting the key at the hidden prompt.
-`fnox set` writes the ciphertext; a value typed into `fnox.toml` by hand isn't
-encrypted.
+Store each key with its provider. `fnox set` reads the value from the file
+and writes the ciphertext into `fnox.toml`; a value typed into `fnox.toml` by
+hand isn't encrypted.
 
 ```bash
-fnox set RAILS_MASTER_KEY --provider age-production                  # production.key
-fnox set RAILS_MASTER_KEY --provider age-staging --profile staging   # staging.key
+fnox set RAILS_MASTER_KEY --provider age-production < config/credentials/production.key
+fnox set RAILS_MASTER_KEY --provider age-staging --profile staging < config/credentials/staging.key
 ```
 
-Then read the key through fnox in `.kamal/secrets`, replacing its
-`RAILS_MASTER_KEY` line:
+The template's `.kamal/secrets` already reads the key through fnox, between
+the environment and the key file:
 
 ```bash
-RAILS_MASTER_KEY=$(fnox get RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(printenv RAILS_MASTER_KEY | grep . || fnox get RAILS_MASTER_KEY 2>/dev/null || cat config/credentials/production.key)
 ```
 
-and in `.kamal/secrets.staging`:
+`.kamal/secrets.staging` does the same with staging's profile:
 
 ```bash
-RAILS_MASTER_KEY=$(fnox --profile staging get RAILS_MASTER_KEY)
+RAILS_MASTER_KEY=$(printenv RAILS_MASTER_KEY | grep . || fnox --profile staging get RAILS_MASTER_KEY 2>/dev/null || cat config/credentials/staging.key)
 ```
 
-Commit `fnox.toml`, `mise.toml`, `mise.lock` and the secrets files. Check:
-`fnox check --all` passes, and `bin/kamal deploy` works as before.
+The order is the contract `spec/config/kamal_secrets_spec.rb` holds: the
+environment first, then fnox, then the key file. A bare
+`$(fnox get RAILS_MASTER_KEY)` fails it. Keep `printenv`,
+not `$RAILS_MASTER_KEY`: Kamal substitutes `$VAR` inside `$(...)` itself, so
+never put a secret's variable in a command substitution.
+
+Commit `fnox.toml` and any secrets file you changed.
+Check: `fnox check --all` passes, and `bin/kamal deploy` works as before.
+
+### Keep the deploy host out of a public repository
+
+`config/deploy.yml` names your server, and anyone can read a public
+repository. `bin/deploy-setup` offers to keep the address in fnox instead, and
+does both steps below. By hand, store it, typing it at the hidden prompt:
+
+```bash
+fnox set KAMAL_HOST --provider age-production
+```
+
+Then read it in `config/deploy.yml`. The template ships this `servers:` block
+(before):
+
+```yaml
+servers:
+  web:
+    hosts:
+      - 192.168.0.1
+```
+
+Replace the host's line with this one (after), all on one line:
+
+```yaml
+servers:
+  web:
+    hosts:
+      - <%= ENV.fetch("KAMAL_HOST") { `fnox get KAMAL_HOST 2>/dev/null`[/\S+/] || "deploy-host.invalid" } %>
+```
+
+Kamal runs the whole file through ERB before it reads the YAML, so the line
+becomes the address.
+
+`KAMAL_HOST` in the environment wins over fnox, so a CI job can pass it as a
+secret instead. With neither, the name is `deploy-host.invalid`, which never
+resolves: the specs still load the file, and a deploy fails at SSH.
+
+Check that Kamal reads your server, not that name:
+
+```bash
+bin/kamal config | grep -A1 :hosts:
+```
+
+## More than one person deploys
+
+Once a second person deploys, the production key has to reach them, and it
+has to stop working for them when they leave. Sending the key file in chat
+does the first and can never do the second. The template's pattern is fnox:
+[set it up](#keep-deploy-secrets-in-fnox) first, and then each person and each
+CI runner decrypts the deploy secrets with an identity of its own. One more
+word for this section:
+
+- **Runner**: a CI job that deploys. It gets an identity of its own.
 
 ### Add someone
 
@@ -627,9 +719,13 @@ Commit `fnox.toml`, `mise.toml`, `mise.lock` and the secrets files. Check:
    they deploy, and re-encrypt what changed:
 
    ```bash
-   fnox reencrypt --provider age-production
-   fnox reencrypt --provider age-staging --profile staging
+   fnox reencrypt --provider age-production --force
+   fnox reencrypt --provider age-staging --profile staging --force
    ```
+
+   Without `--force` it waits at a confirmation prompt, which hangs a script.
+   With two or more recipients the values become `fnox-age-batch-v1`, which
+   the `age` CLI can't read, so check them with `fnox get`, not `age`.
 
 3. You commit; they pull and run `fnox check --all`.
 4. Add their SSH public key to the server's `~/.ssh/authorized_keys`. If SSH is
@@ -655,7 +751,7 @@ the path:
 
 ```yaml
       - name: Install fnox
-        uses: jdx/mise-action@82a612c5ab8bcda7cc5db6b7e81a8e7584c3dc6e # v5.2.3
+        uses: jdx/mise-action@6be3c7ed4c21d4f76b208d351d95aac273ebb76d # v5.2.4
         with:
           install_args: fnox
 ```
@@ -741,6 +837,23 @@ deploys, CI included, joins that network first. It's required for
 [hardware you run yourself](#hardware-you-run-yourself) and an upgrade for a
 cloud server. This recipe uses Tailscale; WireGuard works too, with more setup.
 
+**Tailscale SSH, if you turn it on** (`tailscale set --ssh`), changes who
+answers. Tailscale itself then answers port 22 on the server's tailnet address
+and lets people in by their tailnet identity, not by key, so step 1's check
+(`ssh -o PubkeyAuthentication=no …` refused) logs you in instead. That isn't a
+hole in itself: the `ssh` rules in the tailnet's access controls are what guard
+the server now, so let them admit only the people who deploy. To see which SSH
+server answered:
+
+```bash
+ssh -v <user>@<server> exit 2>&1 | grep "remote software version"
+```
+
+"Tailscale" means Tailscale SSH; "OpenSSH" means the server's own. Before you
+turn it off with `tailscale set --ssh=false`, put your public key in that
+user's `~/.ssh/authorized_keys`, or nothing will let you back in over the
+tailnet.
+
 1. Install Tailscale on the server and on each deployer's machine, and tag the
    server, say `tag:server`.
 2. In the admin console's access controls, replace the policy's default
@@ -763,7 +876,9 @@ cloud server. This recipe uses Tailscale; WireGuard works too, with more setup.
    Keep any rules you already rely on.
 3. Point `servers.web.hosts` at the server's Tailscale name, and check the
    host key over it as in step 1. That `ssh-keyscan` line is
-   `SSH_KNOWN_HOSTS` now.
+   `SSH_KNOWN_HOSTS` now. In a public repository the name is private, so keep
+   it out of `config/deploy.yml` with
+   [Keep the deploy host out of a public repository](#keep-the-deploy-host-out-of-a-public-repository).
 4. Have CI join on every run. In Tailscale's admin console, create an OAuth
    client with the `auth_keys` scope and the tag `tag:ci`, store its ID and
    secret in each GitHub environment as `TS_OAUTH_CLIENT_ID` and
@@ -857,7 +972,7 @@ With `ssl: false`, kamal-proxy forwards `X-Forwarded-Proto`, and the shipped
 Rails settings stay as they are ([SSL configuration](#ssl-configuration-paired-changes-required)).
 
 **Its data is backed up off the machine**, to a bucket elsewhere or to a NAS
-or fireproof drive on your network ([Back up the database](#back-up-the-database)).
+or fireproof drive on your network ([Back up the database](backups)).
 A copy on the same machine, such as a Garage bucket there, can only ever be a
 second copy, since it dies with the machine. A restore has been tested.
 
@@ -879,7 +994,7 @@ The template ships two Kamal settings that aren't obvious from the Rails scaffol
 
 ### `stop_timeout: 45` at top level
 
-Docker's SIGTERM→SIGKILL grace for a proxied role is 10 seconds. With `SOLID_QUEUE_IN_PUMA: true` (the template default), Solid Queue's `on_worker_shutdown` hook needs longer to drain in-flight jobs before SIGKILL. **45 seconds** is the floor; raise it if you run long-running jobs in-process.
+Docker's SIGTERM→SIGKILL grace for a proxied role is 10 seconds. With `SOLID_QUEUE_IN_PUMA: true` (the template default), Solid Queue's Puma plugin (`plugin :solid_queue` in `config/puma.rb`) stops its supervisor when Puma stops, and the supervisor needs longer than that to drain in-flight jobs before SIGKILL. **45 seconds** is the floor; raise it if you run long-running jobs in-process.
 
 An earlier revision spelled this `stop_wait_time` and paired it with a `max-replicas: 1` docker option — neither is a key Kamal 2 or Docker knows, and `kamal config` rejected the file before touching a host. `spec/code_smells/template_invariants_spec.rb` now runs `config/deploy.yml` through Kamal's own loader, which is the check that catches a misspelled key on the day it is written.
 
@@ -888,10 +1003,10 @@ An earlier revision spelled this `stop_wait_time` and paired it with a `max-repl
 ```yaml
 builder:
   args:
-    RUBY_VERSION: "4.0.9"   # Keep in sync with .tool-versions
+    RUBY_VERSION: '<%= File.read(".tool-versions")[/^ruby (\S+)/, 1] || raise(".tool-versions names no ruby") %>'
 ```
 
-This ensures `kamal build` always produces an image matching the Ruby version Bundler enforces in `Gemfile.lock`. If `.tool-versions`, `Dockerfile` `ARG RUBY_VERSION`, and `deploy.yml` `builder.args.RUBY_VERSION` ever drift apart, the integration spec at `spec/code_smells/template_invariants_spec.rb` will fail.
+Kamal runs `config/deploy.yml` through ERB, so `kamal build` reads the Ruby version from `.tool-versions`, the same one Bundler enforces through the `Gemfile`, and a Ruby bump never touches this file. The value is single-quoted so the file stays valid YAML before ERB runs, for the scripts that read it raw. The two `Dockerfile`s keep a literal `ARG RUBY_VERSION` default; `spec/code_smells/template_invariants_spec.rb` renders this line and fails if it, either default, or `.tool-versions` drift apart.
 
 ## Solid Queue topology
 
@@ -926,22 +1041,21 @@ TLS has two halves: the Rails settings in `config/environments/production.rb` an
 The template ships all three **live** in `config/environments/production.rb`. There is nothing to uncomment on the Rails side:
 
 ```ruby
-# Trust the SSL-terminating proxy's X-Forwarded-Proto header.
-# Without this, Rails sees only the plain HTTP from kamal-proxy
-# inside the container, so cookies won't get the Secure flag.
+# Assume all access to the app is happening through a SSL-terminating reverse proxy.
 config.assume_ssl = true
 
-# Redirect HTTP → HTTPS, enable Strict-Transport-Security header,
-# mark cookies Secure. Requires assume_ssl so the redirect logic
-# can detect requests that are already HTTPS via the proxy.
+# Force all access to the app over SSL, use Strict-Transport-Security, and use secure cookies.
 config.force_ssl = true
 
-# Exclude the Kamal health check endpoint from the HTTPS redirect.
-# kamal-proxy hits /up over HTTP inside the container — without
-# this, health checks 301-redirect and fail, causing Kamal to
-# mark the app unhealthy and refuse to roll forward.
+# Skip http-to-https redirect for the default health check endpoint.
 config.ssl_options = { redirect: { exclude: ->(request) { request.path == "/up" } } }
 ```
+
+kamal-proxy talks plain HTTP to the container, so `assume_ssl` marks every
+request as HTTPS. Rails then builds every URL and redirect as `https://`,
+marks every cookie `Secure` and sends Strict-Transport-Security. With
+`assume_ssl` on, `force_ssl` never redirects; the `/up` exclusion matters only
+if `assume_ssl` is ever turned off.
 
 ### The Kamal proxy setting (your job — this is the half that ships disabled)
 
@@ -953,7 +1067,7 @@ proxy:
   host: yourdomain.com
 ```
 
-> **The trap: deploying with the proxy block still commented out looks healthy and is completely down.** Because `force_ssl` is already live, every browser request gets 301-redirected to an HTTPS port nothing is serving. But kamal-proxy health-checks `/up` over plain HTTP inside the container, and `ssl_options` deliberately excludes `/up` from the redirect — so the health check passes, Kamal reports the deploy green, and no human can reach the site. If your first deploy "succeeded" but the browser can't connect, this is why.
+> **The trap: deploying with the proxy block still commented out looks healthy and is completely down.** Every redirect the app sends points at `https://`, where nothing is serving, and a browser won't keep a `Secure` cookie over plain HTTP, so nobody stays signed in. kamal-proxy health-checks `/up` over plain HTTP, so the health check passes and Kamal reports the deploy green. If your first deploy "succeeded" but the browser can't connect, this is why. `bin/rails deploy:check` refuses this deploy before it starts ([Production preflight](#production-preflight)).
 
 ### Why they can't be enabled independently
 
@@ -961,6 +1075,7 @@ Valid combinations:
 
 - ✅ Proxy enabled + the three shipped Rails settings → correct production behavior
 - ✅ TLS terminated at your own load balancer (multi-server setups) + the three shipped Rails settings → correct, provided the balancer forwards `X-Forwarded-Proto`
+- ✅ TLS terminated at a web server or tunnel in front of a single server's kamal-proxy, which runs with `ssl: false` off port 80 ([Hardware you run yourself](#hardware-you-run-yourself)) + the three shipped Rails settings → correct, provided the front sends `X-Forwarded-Proto: https`
 
 Broken combinations:
 
@@ -978,7 +1093,31 @@ Steps 2 and 5 of [First deploy](#first-deploy) cover these:
 
 ## Production preflight
 
-`config/initializers/required_production_config.rb` refuses to boot a production process when `RAILS_HOST` is unset or still a placeholder (`example.com`, anything ending in `.example`), when `SMTP_ADDRESS` is unset, `localhost` or a placeholder, or the credentials' `smtp.user_name` or `smtp.password` is blank (see [Configure outbound mail](#4-configure-outbound-mail)), when the Active Record encryption keys are missing from the production credentials, or when a backup bucket is half configured or set alongside `BACKUP_PATH` ([Back up the database](#back-up-the-database)). With no backup destination at all it boots and logs that backups are off. The reason it refuses rather than warns: every mailer link — magic links, password resets, invitations — is generated from `RAILS_HOST`, and DNS-rebinding protection (`config.hosts`) is derived from it. With a placeholder value the app boots, `/up` reports healthy, and nobody can sign in. Missing encryption keys fail the same way — healthy `/up`, then the first read of a user raises. A failed boot is the only version of either failure you can see. Keys: `bin/rails db:encryption:init`, pasted into `bin/rails credentials:edit --environment production` ([Forking](/docs/developer/forking#bootstrap-secrets-and-configuration)).
+`config/initializers/required_production_config.rb` refuses to boot a production process when `RAILS_HOST` is unset or still a placeholder (`example.com`, anything ending in `.example`), when `SMTP_ADDRESS` is unset, `localhost` or a placeholder, or the credentials' `smtp.user_name` or `smtp.password` is blank (see [Configure outbound mail](#4-configure-outbound-mail)), when the Active Record encryption keys are missing from the production credentials, or when a backup bucket is half configured or set alongside `BACKUP_PATH` ([Back up the database](backups)). With no backup destination at all it boots and logs that backups are off. The reason it refuses rather than warns: every mailer link — magic links, password resets, invitations — is generated from `RAILS_HOST`, and DNS-rebinding protection (`config.hosts`) is derived from it. With a placeholder value the app boots, `/up` reports healthy, and nobody can sign in. Missing encryption keys fail the same way — healthy `/up`, then the first read of a user raises. A failed boot is the only version of either failure you can see. Keys: `bin/rails db:encryption:init`, pasted into `bin/rails credentials:edit --environment production` ([Forking](/docs/developer/forking#bootstrap-secrets-and-configuration)).
+
+**Before you deploy**, `bin/rails deploy:check` applies the same rules on your
+machine and lists every one that fails, not only the first. It reads the deploy
+the way Kamal does: `config/deploy.yml` with each role's settings, and
+`.kamal/secrets`, so a password manager there may ask for you, as it does on a
+deploy. It opens the credentials production would open, with the key the deploy
+hands the container. It adds what a deploy needs that the guard can't see:
+
+- credentials it can't open, or a deploy that never hands the container `RAILS_MASTER_KEY`
+- a single server with no `proxy:` `ssl:` while production forces HTTPS (several
+  servers behind your own load balancer are left to it, and so is a server in
+  front that handles HTTPS once `proxy.run` moves kamal-proxy off port 80, as in
+  [Hardware you run yourself](#hardware-you-run-yourself))
+- a shared preset with no `TENANCY_OWNER_EMAIL`
+
+It warns, without stopping anything, when backups are off, when `servers:` still
+lists the template's placeholder address, and when a shared preset still lets
+people create workspaces (`TENANCY_WORKSPACE_CREATION` isn't `disabled`).
+`DESTINATION=staging` checks staging.
+
+`.kamal/hooks/pre-build` runs it before every image build, so a deploy that would
+fail stops there, and `hooks_output` in `config/deploy.yml` prints its warnings
+on every deploy. Commands that build nothing skip it: `bin/kamal deploy -P`,
+`bin/kamal rollback`, and anything run with `-H`.
 
 Rules the guard follows:
 
@@ -1014,7 +1153,7 @@ This holds:
 - Solid Cable (`storage/production_cable.sqlite3`)
 - Active Storage file uploads (if you use disk storage)
 
-Losing it loses your entire app state. The primary database and the uploaded files are backed up once you set a destination ([Back up the database](#back-up-the-database)); copying a live SQLite file with `cp` is not a backup.
+Losing it loses your entire app state. The primary database and the uploaded files are backed up once you set a destination ([Back up the database](backups)); copying a live SQLite file with `cp` is not a backup.
 
 ## File serving is already offloaded — don't configure X-Sendfile
 
@@ -1075,7 +1214,8 @@ provide the contract below — Hatchbox and similar managed platforms included.
 Ignore `config/deploy.yml`, `.kamal/`, and `bin/kamal`; leave them in place so
 upstream template merges stay clean (see [Forking](forking)).
 
-Run `bin/deploy-guide` to get pointed at the right guide for your target.
+[Changing the defaults](changing-the-defaults#where-it-runs) sets the hosting
+choices side by side.
 
 ### The portable contract
 
@@ -1104,7 +1244,8 @@ that constraint belongs to the app, not to the deploy tool.
 
 ## See also
 
-- [Getting Started](/docs/developer/getting-started) — Dev environment + CI pipeline overview
+- [Local Development](/docs/developer/local-development) — Dev environment
+- [Checks on GitHub](/docs/developer/checks-on-github) — what CI runs on every pull request and on a schedule
 - [Background Jobs](/docs/developer/background-jobs) — Solid Queue topology, named queues, recurring jobs
 - [Security](/docs/developer/security) — Auth, headers, rate limiting
 - [Forking](/docs/developer/forking) — Identity rename, fork-owned files, pulling upstream updates

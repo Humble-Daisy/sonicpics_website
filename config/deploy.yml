@@ -74,13 +74,21 @@ env:
   clear:
     RAILS_HOST: sonicpics.com
 
-    # Daily backups of the database and uploads, to a folder or a bucket: /docs/developer/deployment
-    BACKUP_PATH: /backups
+    # Daily backups of the database and uploads, to a folder or a bucket: /docs/developer/backups
+    BACKUP_PATH: /backups               # the folder mounted under volumes: below
 
     # BACKUP_SCHEDULE: every day at 2am   # any Solid Queue schedule
 
     # OBJECT_STORAGE_BUCKET: yourapp-backups   # or a bucket, its key in credentials (object_storage.*)
     # OBJECT_STORAGE_REGION: eu-central-003
+
+    # SIGNUP_MODE: open   # default: invite_only. Read Open sign-up in /docs/developer/deployment first
+
+    # WORKSPACE_ON_SIGNUP: shared   # default: the preset bin/fork recorded in .fork.yml
+    # TENANCY_SHARED_WORKSPACE_SLUG: your_app   # default on shared: the name in .fork.yml
+
+    # TENANCY_OWNER_EMAIL: you@yourdomain.com   # required on shared: the first deploy seeds this owner
+    # TENANCY_WORKSPACE_CREATION: disabled      # usual on shared: no workspaces beyond the one
 
     # Outbound mail: the server here, its login in credentials (smtp.user_name, smtp.password).
     # Production refuses to boot without both. Recipes: /docs/developer/deployment.
@@ -112,9 +120,7 @@ env:
     # supervisor — confirm puma-plugin-solid_queue's behavior before raising this.
     # WEB_CONCURRENCY: 2
 
-    # Match this to any external database server to configure Active Record correctly.
-    # Use sonicpics-db for a db accessory server on same machine via local kamal docker network.
-
+    # Your database server, or sonicpics-db for an accessory on this machine's kamal network.
     # DB_HOST: 192.168.0.2
 
     # Log everything from Rails
@@ -146,14 +152,17 @@ builder:
   # Used only where Kamal runs on another architecture, such as GitHub's x86 runners.
   remote: ssh://deploy@<%= deploy_host %>
 
-  # Pass the Ruby version through so the production image always matches the
-  # version Bundler enforces via Gemfile.lock. Keep in sync with .tool-versions.
+  # The production image builds on the Ruby that .tool-versions pins, the one the Gemfile enforces.
   args:
-    RUBY_VERSION: "4.0.9"
+    RUBY_VERSION: '<%= File.read(".tool-versions")[/^ruby (\S+)/, 1] || raise(".tool-versions names no ruby") %>'
 
   # secrets:
   #   - GITHUB_TOKEN
   #   - RAILS_MASTER_KEY
+
+# Prints bin/rails deploy:check's warnings on every deploy; Kamal hides a passing hook's output.
+hooks_output:
+  pre-build: verbose
 
 # Use a different ssh user than root
 ssh:

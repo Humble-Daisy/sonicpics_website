@@ -2,9 +2,15 @@ require "rails_helper"
 
 # One pages resource, show keyed by name; the templates are the allowlist (#1007).
 RSpec.describe "Pages", type: :request do
+  def configure_landing_signup(mode:, access_requests: nil)
+    allow(Rails.configuration.x.signup).to receive(:mode).and_return(mode)
+    allow(Rails.configuration.x.signup).to receive(:access_requests).and_return(access_requests) unless access_requests.nil?
+  end
+
   describe "GET /" do
     it "returns the home page" do
       get root_path
+
       expect(response).to have_http_status(:ok)
       expect(response.body).to include(I18n.t("pages.home.hero.title"))
     end
@@ -52,9 +58,27 @@ RSpec.describe "Pages", type: :request do
     end
   end
 
+  describe "landing page for a user with no workspace" do
+    it "renders without a 500" do
+      sign_in(create(:user, :with_zero_workspaces))
+
+      get root_path
+
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
+  describe "the about page as the public_page recipe's reference" do
+    it "renders the partials the recipe names" do
+      about = Rails.root.join("app/views/pages/about.html.erb").read
+      expect(about).to include("shared/hero", "shared/section")
+    end
+  end
+
   describe "GET /about" do
     it "returns the about page with mission" do
       get page_path(:about)
+
       expect(response).to have_http_status(:ok)
       expect(response.body).to include(I18n.t("pages.about.hero.title"))
     end
@@ -63,6 +87,7 @@ RSpec.describe "Pages", type: :request do
   describe "GET /privacy" do
     it "returns the privacy page with policy sections" do
       get page_path(:privacy)
+
       expect(response).to have_http_status(:ok)
       expect(response.body).to include(I18n.t("pages.privacy.title"))
     end
@@ -77,6 +102,7 @@ RSpec.describe "Pages", type: :request do
   describe "GET /contact" do
     it "returns the contact page with methods" do
       get page_path(:contact)
+
       expect(response).to have_http_status(:ok)
       expect(response.body).to include(I18n.t("pages.contact.hero.title"))
     end
@@ -101,6 +127,7 @@ RSpec.describe "Pages", type: :request do
   describe "GET /:id for a name that is not a page" do
     it "is not routable, so the constraint is the first fence" do
       get "/pricing"
+
       expect(response).to have_http_status(:not_found)
     end
   end

@@ -8,9 +8,9 @@ Depends on: <!-- unreleased PRs this one needs, e.g. #123, so they leave a relea
 
 ## How it was tested
 
-<!-- The commands you ran and their result. The full RSpec suite must be green before merge. -->
+<!-- The commands you ran and their result. CI's test check must be green before merge: the full suite, or on a lane-only change into next, that lane's specs (the full suite then runs on next). -->
 
-- [ ] Full test suite green (Lefthook pre-push ran the suite locally)
+- [ ] Pre-push green (`bin/test-plan` ran the specs this change can break; a copy change also searched `spec/` for the old text)
 - [ ] New behavior is covered by specs, written failing-first (TDD)
 
 ## What the specs can't show
@@ -25,7 +25,7 @@ Depends on: <!-- unreleased PRs this one needs, e.g. #123, so they leave a relea
 - [ ] Controllers enforce Pundit authorization where the action is policy-scoped
 - [ ] RESTful routes only (no custom aliases, no single-action sub-resource controllers)
 - [ ] Comments only where code can't say it (gist + pointer; see `/docs/developer/conventions`) — the *why* is in this PR body
-- [ ] **Docs:** if you changed behavior, the relevant `app/docs/*` page is updated — and if you touched **auth, onboarding, invitations, or clientside** flows, re-check the Application Flows guide (`app/docs/user/application-flows.md`)
+- [ ] **Docs:** if you changed behavior, the relevant `app/docs/*` page is updated — and if you touched **auth, onboarding, invitations, or clientside** flows, re-check the Application Flows guide (`app/docs/developer/application-flows.md`)
 
 ## UI changes only
 

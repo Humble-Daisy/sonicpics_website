@@ -1,0 +1,1 @@
+- Brings in the template's releases from [v2026.11.01](https://github.com/dschmura/modelrails_base/releases/tag/v2026.11.01) through [v2026.12.03-3](https://github.com/dschmura/modelrails_base/releases/tag/v2026.12.03-3).

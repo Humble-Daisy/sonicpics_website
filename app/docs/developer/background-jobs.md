@@ -1,18 +1,18 @@
 ---
 title: Background Jobs
-description: Solid Queue topology, named queues, recurring jobs, and the graduation path from in-Puma supervisor to dedicated bin/jobs host.
+description: Solid Queue topology, named queues, recurring jobs, and when to move jobs from the in-Puma supervisor to a dedicated bin/jobs host.
 keywords: solid queue jobs mailers default low recurring digest cron observability mission control queue routing
 ---
 
 # Background Jobs
 
-This template uses **Solid Queue** as its background job backend — the Rails 8 default. Jobs persist to SQLite (the same database that holds your app data, separated by Active Record's multi-DB support).
+This template uses **Solid Queue** as its background job backend — the Rails 8 default. Jobs persist to SQLite, in their own `queue` database (`storage/production_queue.sqlite3` beside the app's `storage/production.sqlite3`) through Active Record's multi-DB support.
 
 > **Design rationale:** queue topology decisions on this page came out of an Ops panel review.
 
 ## Where jobs run
 
-By default — and **per the template's design** — Solid Queue runs **inside the web server's Puma process**. The `SOLID_QUEUE_IN_PUMA: true` setting in `config/deploy.yml` activates the `puma-plugin-solid_queue` plugin, which starts the Supervisor as part of Puma's boot.
+By default — and **per the template's design** — Solid Queue runs **inside the web server's Puma process**. The `SOLID_QUEUE_IN_PUMA: true` setting in `config/deploy.yml` activates Solid Queue's Puma plugin (`plugin :solid_queue` in `config/puma.rb`), which starts the Supervisor as part of Puma's boot.
 
 This means:
 
@@ -21,7 +21,7 @@ This means:
 - **No accessory networking** for the job runner
 - **No SQLite-can't-reach-the-other-host problem**
 
-It's the right default for a SQLite + one-VPS template. When you outgrow it, see [Graduation to a dedicated jobs host](#graduation-to-a-dedicated-jobs-host) below.
+It's the right default for a SQLite + one-VPS template. When it stops being enough, see [Move jobs to a dedicated host](#move-jobs-to-a-dedicated-host) below.
 
 ## Named queues (for observability)
 
@@ -29,18 +29,18 @@ It's the right default for a SQLite + one-VPS template. When you outgrow it, see
 
 ```yaml
 workers:
-  - queues: [ default, mailers, low ]
+  - queues: [ mailers, default, low ]
     threads: 3
     processes: <%= ENV.fetch("JOB_CONCURRENCY", 1) %>
     polling_interval: 0.1
 ```
 
-**Why named queues?** With a single worker process + 3 threads sharing the GVL, splitting queues *doesn't* relieve contention — that's a multi-process win, not a multi-queue win. What named queues *do* give you is **observability**: when a queue backs up, you can see which class of work is slow.
+**Why named queues?** With a single worker process + 3 threads sharing the GVL, splitting queues *doesn't* relieve contention — that's a multi-process win, not a multi-queue win. What named queues *do* give you is **observability**: when jobs pile up waiting in a queue, you can see which class of work is slow.
 
 | Queue | Convention | Examples |
 |---|---|---|
 | `default` | Business logic, model callbacks, the notifier sweeps, anything you `perform_later` without specifying a queue | `WorkspaceInvitationExpiringSweepJob`, `WorkspaceCapacitySweepJob`, `NotificationDispatchReconcileJob`, custom callback jobs |
-| `mailers` | Action Mailer / mailer-class jobs (network-bound, slower) | `DigestMailerJob`, `UserMailer.deliver_later` |
+| `mailers` | Action Mailer / mailer-class jobs (network-bound, slower) | `DigestMailerJob`, `MagicLinkMailer.sign_in_link(...).deliver_later` |
 | `low` | Best-effort cleanup and retention sweeps — nobody is waiting on it, and it must never delay work someone *is* waiting on | `clear_solid_queue_finished_jobs`, `NotificationCleanupJob`, `ExpiredSessionsSweepJob`, `WebauthnChallengesSweepJob`, `UnattachedBlobsSweepJob`, `ActivityLogRetentionSweepJob` |
 
 ### Routing a job to a specific queue
@@ -63,14 +63,15 @@ Or route at perform time:
 SomeJob.set(queue: :low).perform_later(arg)
 ```
 
-Mailer jobs from `Mailer.deliver_later` calls automatically use the `mailers` queue if the Action Mailer adapter is configured for it (the Rails default since 8.0).
+`Mailer.deliver_later` jobs use the `mailers` queue (`config.action_mailer.deliver_later_queue_name` in `config/application.rb`). The worker claims `mailers` first, so a sign-in link goes ahead of backups and sweeps.
 
 ## Recurring jobs
 
-Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Queue's scheduler. The template ships ten:
+Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Queue's scheduler. The template ships eleven:
 
 | Job | Cadence | Queue | What it does |
 |---|---|---|---|
+| `database_backup` | Daily at 2am (`BACKUP_SCHEDULE`) | `default` | Backs up the app database and uploaded files once a destination is set; see [Backups](/docs/developer/backups) |
 | `clear_solid_queue_finished_jobs` | Every hour at :12 | `low` | Cleans up completed/failed jobs from Solid Queue's own tables in batches with 0.3s sleep between |
 | `workspace_invitation_expiring_sweep` | Every 6 hours | `default` | Notifies users whose invitations expire soon (per-day idempotency) |
 | `workspace_capacity_sweep` | Every 12 hours | `default` | Alerts workspace owners approaching member limits |
@@ -84,13 +85,13 @@ Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Qu
 
 ### Why the sweeps are on the `low` queue
 
-Six of the ten entries are pure housekeeping — nothing downstream is waiting on them — so they belong on `low`, where they cannot delay work someone *is* waiting on. Three stay on `default` because they put a notification in front of a user: the two `workspace_*` sweeps dispatch user-facing notifiers, and `notification_dispatch_reconcile` re-delivers one that already failed to arrive.
+Six of the eleven entries are pure housekeeping — nothing downstream is waiting on them — so they belong on `low`, where they cannot delay work someone *is* waiting on. Three stay on `default` because they put a notification in front of a user: the two `workspace_*` sweeps dispatch user-facing notifiers, and `notification_dispatch_reconcile` re-delivers one that already failed to arrive. `database_backup` is on `default` too.
 
 A recurring entry with **no** `queue:` key is not "the default queue" — Solid Queue resolves it to `SolidQueue::RecurringJob`, whose queue is `solid_queue_recurring`. Nothing in `config/queue.yml` polls that, so such a job enqueues and is never claimed, silently. Always name a queue.
 
 ### Why `digest_mailer` is on the `mailers` queue
 
-It's the only currently-shipping recurring job that is **mailer-class work** — network-bound, can be slow due to SMTP timeouts. Routing it to `mailers` gives you a clean operational signal: when the `mailers` queue backs up, you know it's SMTP, not your sweep jobs.
+It's the only currently-shipping recurring job that is **mailer-class work** — network-bound, can be slow due to SMTP timeouts. Routing it to `mailers` gives you a clean operational signal: when jobs pile up waiting in the `mailers` queue, you know it's SMTP, not your sweep jobs.
 
 ### Adding a recurring job
 
@@ -108,10 +109,10 @@ Schedule syntax supports `every N seconds/minutes/hours/days`, `at H:Mam every d
 
 ## Mission Control (the job dashboard)
 
-In development you can mount Solid Queue's Mission Control dashboard:
+Mission Control isn't in the template's Gemfile. Add the `mission_control-jobs` gem, then in development you can mount the dashboard:
 
 ```ruby
-# config/routes.rb (if not already present)
+# config/routes.rb
 mount MissionControl::Jobs::Engine, at: "/jobs" if Rails.env.development?
 ```
 
@@ -130,22 +131,22 @@ In production, mount it behind Pundit authorization so only admins can see it. T
 
 When `kamal deploy` rolls a new container:
 
-1. Solid Queue's `puma-plugin-solid_queue` receives the shutdown signal alongside Puma
-2. Its `on_worker_shutdown` hook begins draining in-flight jobs
+1. Solid Queue's Puma plugin receives the shutdown signal alongside Puma
+2. It stops the Supervisor when Puma stops, which begins draining in-flight jobs
 3. Docker waits `stop_timeout` seconds before SIGKILL (45 in `config/deploy.yml` — see [Deployment](/docs/developer/deployment#stop_timeout-45-at-top-level))
 4. Any job that hasn't completed by then gets SIGKILLed and re-runs on the next container (via Solid Queue's at-least-once delivery semantics)
 
 **Jobs you write should be idempotent.** Solid Queue gives you at-least-once delivery; deploys can SIGKILL mid-execution if `stop_timeout` is too tight. Use database constraints, idempotency keys, or `find_or_create_by!` patterns instead of assuming "this job runs exactly once."
 
-## Graduation to a dedicated jobs host
+## Move jobs to a dedicated host
 
-When you outgrow the in-Puma supervisor — typically because:
+Move jobs off the in-Puma supervisor when any of these is true:
 
 - Sustained job throughput exceeds ~10 jobs/sec
 - You've added a second `web` host (which can't all run separate Solid Queue supervisors against the same SQLite file anyway)
 - Recurring jobs are noticeably affecting HTTP p99 latency
 
-…follow the four-step graduation checklist on [Deployment](/docs/developer/deployment#graduation-checklist). The summary:
+Then follow the four-step checklist on [Deployment](/docs/developer/deployment#graduation-checklist). The summary:
 
 1. Add a database accessory (Postgres or MySQL)
 2. Set `DB_HOST` in `env.clear`
@@ -160,6 +161,8 @@ Development runs jobs the way production does: `config.active_job.queue_adapter 
 
 **If you start only `bin/rails server`, jobs queue up and nothing works them.** That includes mail sent with `deliver_later`. Use `bin/dev`, or run `bin/jobs` alongside the server.
 
+Mail sent from a job links to the web server's port, not the job process's. Foreman gives each `Procfile.dev` process its own `PORT` (3000 for the server, 3200 for `bin/jobs`), so `bin/dev` also exports the server's port as `DEV_SERVER_PORT`, and development mail links read that first. `bin/dev` takes the port from `-p`, then `PORT` in `.env`, then `PORT` in your shell. If you run `bin/jobs` yourself beside a server on another port, give both the same `PORT`. `bin/rails server -p` changes only the server, so prefer `PORT=3001 bin/rails server`.
+
 Action Cable uses Solid Cable in development too, on its own `cable` database. A job runs in `bin/jobs`, a separate process, and Rails' default `async` cable adapter only reaches browsers connected to the process that broadcast. With Solid Cable, a job's Turbo broadcasts reach the page. An existing checkout needs `bin/rails db:prepare` once to create `storage/development_cable.sqlite3`.
 
 If you want to test job processing in isolation:
@@ -170,9 +173,77 @@ bin/jobs   # Runs only the Solid Queue Supervisor, no Puma
 
 Useful when you're iterating on a job and don't need web requests in the mix.
 
+## A job that emails a workspace's members
+
+Send it through a notifier, not a mailer of your own. A notifier brings what
+a hand-written mailer would have to rebuild:
+
+- each member's notification preferences for the notifier's category;
+- the digest and quiet hours, through `deliver_email_now?`;
+- no email to a suspended user, because `NotificationMailer` skips them;
+- the in-app bell, alongside the email.
+
+`WorkspaceCapacitySweepJob` and `WorkspaceCapacityApproachingNotifier` are a
+working pair of this shape, sent to a workspace's owners.
+
+The job takes the workspace's id, loads it, and hands the workspace to the
+notifier. `deliver(nil)` leaves choosing the recipients to the notifier:
+
+```ruby
+class WorkspaceDigestJob < ApplicationJob
+  def perform(workspace_id)
+    workspace = Workspace.kept.find_by(id: workspace_id)
+    return unless workspace
+
+    WorkspaceDigestNotifier.with(record: workspace).deliver(nil)
+  end
+end
+```
+
+The notifier's `recipients` block returns the workspace's kept members.
+`permitted_in_app` drops anyone who turned the category off:
+
+```ruby
+class WorkspaceDigestNotifier < ApplicationNotifier
+  category :workspace_activity
+  severity :info
+
+  recipients do
+    permitted_in_app(record.memberships.kept.includes(:user).filter_map(&:user))
+  end
+
+  deliver_by :email do |config|
+    config.mailer = "NotificationMailer"
+    config.method = :workspace_digest
+    config.before_enqueue = -> { throw(:abort) unless deliver_email_now? }
+    config.enqueue = true
+  end
+
+  notification_methods do
+    def message
+      render_safe_or_placeholder do
+        I18n.t("notifications.workspace_digest.message", locale: recipient_locale,
+               workspace_name: event.record.name)
+      end
+    end
+  end
+end
+```
+
+The email itself is a method on `NotificationMailer`, with its view and a
+subject at `notification_mailer.workspace_digest.subject`.
+[Notifier subclasses](/docs/developer/notifications#notifier-subclasses) covers
+`url`, `record_preloads` and the specs that check them.
+
+This job doesn't set `Current.workspace`, because nothing it calls reads it.
+Set it, and read it back with `Current.workspace!`, only when the job calls
+something that does, as
+[Outside the request cycle](/docs/developer/extending#6-outside-the-request-cycle-jobs-rake-tasks-machine-clients)
+explains.
+
 ## See also
 
-- [Deployment](/docs/developer/deployment) — Kamal topology + the graduation path
+- [Deployment](/docs/developer/deployment) — Kamal topology + when to move jobs to their own host
 - [Notifications](/docs/user/notifications) — User-facing side of recurring `digest_mailer` and friends
 - [Notifications (technical)](/docs/developer/notifications) — `Noticed` integration with Solid Queue
 - `config/queue.yml` — Worker configuration with inline comments

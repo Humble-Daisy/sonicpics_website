@@ -14,7 +14,11 @@ class Invitation < ApplicationRecord
   include Issuance
   include Acceptance
 
+  LIFETIME = 7.days
+
   enum :status, { pending: "pending", accepted: "accepted", declined: "declined", revoked: "revoked" }, default: "pending"
+
+  before_validation :set_expiry, on: :create
 
   validates :role, presence: true, unless: :client_invite?
   validates :invited_by, presence: true
@@ -24,7 +28,6 @@ class Invitation < ApplicationRecord
   normalizes :email, with: ->(e) { EmailNormalizer.normalize(e) || e }
   # Encrypted at rest (#902); deterministic because the pending-live unique index and bulk_invite! look up by email.
   encrypts :email, deterministic: true, downcase: true
-  encrypts :company_name
   # Rebuilt into URLs later (reminder, notification mailer), so it can't be a
   # digest; deterministic keeps find_by/the index working (#953). No downcase: base64.
   encrypts :token, deterministic: true
@@ -61,7 +64,7 @@ class Invitation < ApplicationRecord
     while_still_pending! do
       update!(
         token: SecureRandom.urlsafe_base64(32),
-        expires_at: 7.days.from_now
+        expires_at: LIFETIME.from_now
       )
     end
   end
@@ -114,6 +117,10 @@ class Invitation < ApplicationRecord
 
   def generate_token
     self.token = SecureRandom.urlsafe_base64(32)
+  end
+
+  def set_expiry
+    self.expires_at ||= LIFETIME.from_now
   end
 
   # Never the ambient Current.workspace — acceptance can happen from another workspace's page.

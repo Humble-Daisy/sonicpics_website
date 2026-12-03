@@ -21,6 +21,7 @@ Rails.application.routes.draw do
       resource :lookup, only: [ :create ]
     end
   end
+  resource :access_request, only: %i[new create]
   resource :email_verification, only: [ :new, :show, :create ]
 
   # A WebAuthn ceremony is two creates on two nouns (#1007): the challenge the
@@ -87,10 +88,6 @@ Rails.application.routes.draw do
       end
     end
     resource :connected_account_verification, only: [ :show, :create ], path: "connected_accounts/verify"
-    # Legacy path-token route, kept for one token lifetime (24 h) after the
-    # 2026-09 deploy so in-flight verification emails still land; remove after
-    # that deploy plus one day. Renders the confirmation only (#950/#916).
-    get "connected_accounts/verify/:token", to: "connected_account_verifications#show", as: :legacy_verify_settings_connected_accounts
     resource :email_confirmation, only: [ :show, :destroy ]
     resources :notifications, only: [ :index, :update ] do
       # POST-only open-and-mark-read (#686): a GET here MUTATED (read_at), so
@@ -163,6 +160,8 @@ Rails.application.routes.draw do
   # own invitation email; the token travels as a query parameter (#951/#916).
   resource :invitation_block, only: [ :show, :create ]
 
+  resource :code_of_conduct, only: %i[show update], path: "code-of-conduct"
+
   resource :onboarding, only: %i[show update]
   namespace :onboarding do
     resource :workspace, only: %i[new create]
@@ -195,6 +194,12 @@ Rails.application.routes.draw do
     end
     resources :activity_logs, only: :index
     resources :operatorships, only: %i[index create destroy]
+    resources :access_requests, only: :index do
+      scope module: :access_requests do
+        resource :admission, only: :create
+        resource :decline,   only: :create
+      end
+    end
   end
 
   # Fork seam: product routes (root, marketing pages, your features) live in

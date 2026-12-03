@@ -1,6 +1,7 @@
 require "rails_helper"
 require "json"
 require "yaml"
+require "comment_block_check"
 
 # modelrails_base is a template meant to be forked: every default it ships
 # propagates into every downstream fork. This spec asserts the structural
@@ -10,18 +11,32 @@ require "yaml"
 RSpec.describe "Template invariants" do
   # Clears the GIT_DIR family: under a hook these reads would enumerate another
   # repository's index (#789; lib/clean_git_env.rb).
-  let(:clean_git_env) { CleanGitEnv::HASH }
+  def clean_git_env
+    CleanGitEnv::HASH
+  end
 
-  let(:root) { Rails.root }
+  def root
+    Rails.root
+  end
 
   describe "Ruby version pinning is consistent across all sources of truth" do
-    let(:tool_versions) { File.read(root.join(".tool-versions")) }
-    let(:gemfile) { File.read(root.join("Gemfile")) }
-    let(:gemfile_lock) { File.read(root.join("Gemfile.lock")) }
-    let(:dockerfile) { File.read(root.join("Dockerfile")) }
-    let(:deploy_yml) { File.read(root.join("config/deploy.yml")) }
+    def tool_versions
+      File.read(root.join(".tool-versions"))
+    end
+    def gemfile
+      File.read(root.join("Gemfile"))
+    end
+    def gemfile_lock
+      File.read(root.join("Gemfile.lock"))
+    end
+    def dockerfile
+      File.read(root.join("Dockerfile"))
+    end
+    def deploy_yml
+      File.read(root.join("config/deploy.yml"))
+    end
 
-    let(:tool_versions_ruby) do
+    def tool_versions_ruby
       tool_versions[/^ruby\s+(\S+)/, 1]
     end
 
@@ -60,12 +75,30 @@ RSpec.describe "Template invariants" do
     end
 
     it "config/deploy.yml builder.args.RUBY_VERSION matches .tool-versions" do
-      deploy = YAML.safe_load(deploy_yml, aliases: true, permitted_classes: [ Symbol ])
+      rendered = Dir.chdir(root) { ERB.new(deploy_yml).result }
+      deploy = YAML.safe_load(rendered, aliases: true, permitted_classes: [ Symbol ])
       ruby_version_arg = deploy.dig("builder", "args", "RUBY_VERSION")
 
+      expect(deploy_yml).to match(/^\s+RUBY_VERSION: .*\.tool-versions/),
+        "expected config/deploy.yml to read builder.args.RUBY_VERSION from .tool-versions, not repeat it"
       expect(ruby_version_arg).to eq(tool_versions_ruby),
         "expected config/deploy.yml builder.args.RUBY_VERSION (#{ruby_version_arg.inspect}) " \
         "to equal .tool-versions Ruby (#{tool_versions_ruby}); uncomment and wire the args block"
+    end
+
+    it "the docs name no patch-level Ruby version, so a Ruby bump can't leave them stale" do
+      series = File.read(Rails.root.join(".tool-versions"))[/^ruby\s+(\d+\.\d+)\./, 1]
+      exact_ruby = /\bruby[\s:-]+\d+\.\d+\.\d+|(?<![\d.])#{Regexp.escape(series)}\.\d+(?!\.?\d)/i
+      docs = [ Rails.root.join("README.md"), *Dir[Rails.root.join("app/docs/**/*.md")] ]
+      offenders = docs.flat_map do |path|
+        File.readlines(path).each_with_index.filter_map do |line, index|
+          "#{Pathname(path).relative_path_from(Rails.root)}:#{index + 1}" if line.match?(exact_ruby)
+        end
+      end
+
+      expect(offenders).to be_empty,
+        "these lines name an exact Ruby version, which goes stale on the next bump; " \
+        "say \"Ruby 4.0\" or point at .tool-versions instead:\n  #{offenders.join("\n  ")}"
     end
   end
 
@@ -75,8 +108,12 @@ RSpec.describe "Template invariants" do
   # gem with a green build. Written as requirement checks rather than equality
   # so routine bumps keep passing.
   describe "Security floors (the Gemfile must reject known-vulnerable versions)" do
-    let(:gemfile) { File.read(root.join("Gemfile")) }
-    let(:lockfile) { Bundler::LockfileParser.new(File.read(root.join("Gemfile.lock"))) }
+    def gemfile
+      File.read(root.join("Gemfile"))
+    end
+    def lockfile
+      Bundler::LockfileParser.new(File.read(root.join("Gemfile.lock")))
+    end
 
     def locked_version(gem_name)
       spec = lockfile.specs.find { |s| s.name == gem_name }
@@ -86,7 +123,9 @@ RSpec.describe "Template invariants" do
     end
 
     # GHSA-xr9x-r78c-5hrm / CVE-2026-66066: the last unpatched release of each series.
-    let(:vulnerable_rails_releases) { %w[8.1.3 8.0.5 7.2.3.1].map { |v| Gem::Version.new(v) } }
+    def vulnerable_rails_releases
+      %w[8.1.3 8.0.5 7.2.3.1].map { |v| Gem::Version.new(v) }
+    end
 
     def rails_pin_problems(line)
       if line.match?(/\b(?:github|git):/)
@@ -132,8 +171,12 @@ RSpec.describe "Template invariants" do
   end
 
   describe "Production Dockerfile hygiene" do
-    let(:dockerfile) { File.read(root.join("Dockerfile")) }
-    let(:dockerfile_lines) { dockerfile.lines.map(&:chomp) }
+    def dockerfile
+      File.read(root.join("Dockerfile"))
+    end
+    def dockerfile_lines
+      dockerfile.lines.map(&:chomp)
+    end
 
     def line_index(pattern)
       dockerfile_lines.find_index { |line| line.match?(pattern) }
@@ -251,7 +294,9 @@ RSpec.describe "Template invariants" do
   # job still exists, so the static checks can never quietly become the only
   # line of defence again.
   describe "the devcontainer has a CI gate that actually builds it" do
-    let(:workflow_path) { root.join(".github/workflows/devcontainer.yml") }
+    def workflow_path
+      root.join(".github/workflows/devcontainer.yml")
+    end
 
     it "ships a workflow that provisions the devcontainer" do
       expect(File.exist?(workflow_path)).to be(true),
@@ -286,8 +331,10 @@ RSpec.describe "Template invariants" do
   end
 
   describe "Devcontainer matches production runtime (Option C: shared base image)" do
-    let(:devcontainer_path) { root.join(".devcontainer/devcontainer.json") }
-    let(:devcontainer) do
+    def devcontainer_path
+      root.join(".devcontainer/devcontainer.json")
+    end
+    def devcontainer
       raw = File.read(devcontainer_path)
       # devcontainer.json is JSONC (supports `//` line comments). Strip them
       # before handing to JSON.parse so this spec doesn't care whether the
@@ -295,7 +342,9 @@ RSpec.describe "Template invariants" do
       stripped = raw.gsub(%r{^\s*//[^\n]*$}, "")
       JSON.parse(stripped)
     end
-    let(:setup_sh) { File.read(root.join(".devcontainer/setup.sh")) }
+    def setup_sh
+      File.read(root.join(".devcontainer/setup.sh"))
+    end
 
     it "uses ruby:<.tool-versions>-slim as the base image to match production" do
       tool_versions_ruby = File.read(root.join(".tool-versions"))[/^ruby\s+(\S+)/, 1]
@@ -353,7 +402,9 @@ RSpec.describe "Template invariants" do
   end
 
   describe ".devcontainer/setup.sh delegates to bin/setup (Rails convention)" do
-    let(:setup_sh) { File.read(root.join(".devcontainer/setup.sh")) }
+    def setup_sh
+      File.read(root.join(".devcontainer/setup.sh"))
+    end
 
     it "invokes bin/setup rather than reimplementing its logic inline" do
       expect(setup_sh).to match(/bin\/setup/),
@@ -398,8 +449,12 @@ RSpec.describe "Template invariants" do
   end
 
   describe "Onboarding completeness (the fork-and-run experience)" do
-    let(:env_example_path) { root.join(".env.example") }
-    let(:application_rb) { File.read(root.join("config/application.rb")) }
+    def env_example_path
+      root.join(".env.example")
+    end
+    def application_rb
+      File.read(root.join("config/application.rb"))
+    end
 
     it ".env.example exists in the repo root" do
       expect(File.exist?(env_example_path)).to be(true),
@@ -430,6 +485,9 @@ RSpec.describe "Template invariants" do
     excluded_env_vars = {
       "BUNDLE_GEMFILE"          => "set by Bundler, not an operator",
       "CI"                      => "set by the CI runner",
+      "DEPLOY_CHECK_COMPACT"    => "set by .kamal/hooks/pre-build",
+      "DEV_SERVER_PORT"         => "exported by bin/dev from PORT, the knob .env.example documents",
+      "KAMAL_HOST"              => "read by the deploy.yml host line bin/deploy-setup writes; kept in fnox, and Kamal never reads .env",
       "PIDFILE"                 => "set by bin/dev / Foreman",
       "SECRET_KEY_BASE_DUMMY"   => "set by the Dockerfile's assets:precompile RUN (build-time boot marker), never by a human editing .env",
       "SOLID_QUEUE_IN_PUMA"     => "set in config/deploy.yml env.clear, not .env (documented in deployment.md)",
@@ -457,13 +515,25 @@ RSpec.describe "Template invariants" do
     # COPY regression from #129 (fixed in #132). The only safety net for that
     # class of bug is running `docker build .` in CI. These assertions ensure
     # that safety net stays wired up.
-    let(:build_workflow_path) { root.join(".github/workflows/docker_build.yml") }
-    let(:build_workflow) { YAML.safe_load(File.read(build_workflow_path), aliases: true) }
+    def build_workflow_path
+      root.join(".github/workflows/docker_build.yml")
+    end
+    def build_workflow
+      YAML.safe_load(File.read(build_workflow_path), aliases: true)
+    end
     # Psych (YAML 1.1) parses the unquoted `on:` trigger key as boolean true.
-    let(:build_triggers) { build_workflow[true] }
-    let(:docker_build_job) { build_workflow.dig("jobs", "docker_build") }
-    let(:lefthook_config) { YAML.safe_load(File.read(root.join("lefthook.yml")), aliases: true) }
-    let(:build_inputs) { %w[Dockerfile .dockerignore Gemfile Gemfile.lock .tool-versions bin/docker-entrypoint] }
+    def build_triggers
+      build_workflow[true]
+    end
+    def docker_build_job
+      build_workflow.dig("jobs", "docker_build")
+    end
+    def lefthook_config
+      YAML.safe_load(File.read(root.join("lefthook.yml")), aliases: true)
+    end
+    def build_inputs
+      %w[Dockerfile .dockerignore Gemfile Gemfile.lock .tool-versions bin/docker-entrypoint]
+    end
 
     it "has a docker_build workflow with a docker_build job" do
       expect(File.exist?(build_workflow_path)).to be(true),
@@ -489,8 +559,8 @@ RSpec.describe "Template invariants" do
       expect(command["run"].to_s).to include("bin/docker-build-check"),
         "expected the pre-push docker_build command to run bin/docker-build-check so a local " \
         "push of a build-input change proves the image builds before CI does"
-      expect(command["files"].to_s).to include("origin/main"),
-        "expected `files:` to diff against origin/main — a rebase replay pushes no changed files, so a " \
+      expect(command["files"].to_s).to eq("bin/branch-changes"),
+        "expected `files:` to diff against the fork's base branch — a rebase replay pushes no changed files, so a " \
         "push-range filter would skip the image build on exactly the push that re-lands a build change"
       build_inputs.each do |input|
         expect(command["glob"].to_s).to include(input),
@@ -543,8 +613,12 @@ RSpec.describe "Template invariants" do
   describe "CI and Lefthook run the same integrity-gated parallel suite" do
     # CI and the pre-push gate have drifted before (#371, #1424): both run bin/parallel-rspec, whose parity
     # and merged-coverage gates a raw `rspec` loses, and both audit gems against current advisories.
-    let(:ci_workflow) { YAML.safe_load(File.read(root.join(".github/workflows/ci.yml")), aliases: true) }
-    let(:lefthook_config) { YAML.safe_load(File.read(root.join("lefthook.yml")), aliases: true) }
+    def ci_workflow
+      YAML.safe_load(File.read(root.join(".github/workflows/ci.yml")), aliases: true)
+    end
+    def lefthook_config
+      YAML.safe_load(File.read(root.join("lefthook.yml")), aliases: true)
+    end
 
     it "CI's test shards run bin/parallel-rspec" do
       run_steps = Array(ci_workflow.dig("jobs", "test_shard", "steps")).map { |s| s["run"].to_s }
@@ -582,7 +656,7 @@ RSpec.describe "Template invariants" do
     it "the `test` job is the merge itself, and fails unless every shard succeeded (ruleset context)" do
       test_job = ci_workflow.dig("jobs", "test") || {}
       steps = Array(test_job["steps"])
-      guard_index = steps.index { |s| s["run"].to_s.include?("needs.test_shard.result") }
+      guard_index = steps.index { |s| s.slice("run", "env").to_s.include?("needs.test_shard.result") }
       merge_index = steps.index { |s| s["run"].to_s.include?("bin/ci-coverage-merge") }
 
       expect(ci_workflow["jobs"].keys).not_to include("coverage_merge"),
@@ -615,7 +689,7 @@ RSpec.describe "Template invariants" do
 
       expect(command["glob"].to_s).to include("hotcell/**")
       expect(command["run"].to_s).to include("docker build --pull hotcell")
-      expect(command["files"].to_s).to include("origin/main...HEAD"),
+      expect(command["files"].to_s).to eq("bin/branch-changes"),
         "diffed against main, like docker_build, so a rebase replay still builds the cell"
     end
 
@@ -627,11 +701,31 @@ RSpec.describe "Template invariants" do
         "the cell's Gemfile.lock is a second dependency graph; auditing only the app's lock leaves it unchecked"
     end
 
-    it "Lefthook's pre-push rspec command runs bin/parallel-rspec" do
+    it "Lefthook's pre-push rspec command runs bin/test-plan --run, and CI's shards still run bin/parallel-rspec" do
       run = lefthook_config.dig("pre-push", "commands", "rspec", "run").to_s
-      expect(run).to include("bin/parallel-rspec"),
-        "expected the pre-push rspec gate to run bin/parallel-rspec so local pushes " \
-        "get the same gates as CI (drift bit us before — see lefthook.yml's bundler_audit note)"
+      shard_runs = Array(ci_workflow.dig("jobs", "test_shard", "steps")).map { |s| s["run"].to_s }
+
+      expect(run).to include("bin/test-plan --run"),
+        "expected the pre-push rspec gate to run the specs the branch can break (bin/test-plan), " \
+        "the same selection CI's lane job makes"
+      expect(shard_runs).to include(match(%r{bin/parallel-rspec}))
+    end
+
+    it "keeps CI=true on the pre-push specs, for Capybara's longer wait under a loaded hook" do
+      expect(lefthook_config.dig("pre-push", "commands", "rspec", "env", "CI")).to eq("true")
+    end
+
+    {
+      "bundler_audit" => "{Gemfile.lock,hotcell/Gemfile.lock}",
+      "erb_lint" => "*.erb",
+      "markdown_lint" => "*.md"
+    }.each do |command_name, glob|
+      it "runs Lefthook's #{command_name} only when the branch changes #{glob}" do
+        command = lefthook_config.dig("pre-push", "commands", command_name) || {}
+
+        expect(command.slice("files", "glob")).to eq("files" => "bin/branch-changes", "glob" => glob),
+          "CI's static job runs #{command_name} on every pull request; pre-push checks only a branch that changed its inputs"
+      end
     end
 
     it "the comment-block gate runs in Lefthook pre-commit AND in CI's static job over the PR's diff" do
@@ -681,7 +775,9 @@ RSpec.describe "Template invariants" do
     # ~8-min run finish anyway — occupying runners and delaying the fresh run's
     # feedback. cancel-in-progress must be gated to pull_request events: pushes
     # to the default branch should each complete for the historical record.
-    let(:ci_workflow) { YAML.safe_load(File.read(root.join(".github/workflows/ci.yml")), aliases: true) }
+    def ci_workflow
+      YAML.safe_load(File.read(root.join(".github/workflows/ci.yml")), aliases: true)
+    end
 
     it "declares a top-level concurrency block keyed on the branch/PR ref" do
       group = ci_workflow.dig("concurrency", "group").to_s
@@ -703,7 +799,7 @@ RSpec.describe "Template invariants" do
     # runner-side hang — #1101 was apt-get update stalling on one test shard —
     # blocks the required status for six hours instead of failing in minutes.
     # The slowest legitimate job here runs under four minutes.
-    let(:workflows) do
+    def workflows
       Dir.glob(root.join(".github/workflows/*.yml")).to_h do |path|
         [ File.basename(path), YAML.safe_load(File.read(path), aliases: true) ]
       end
@@ -741,13 +837,25 @@ RSpec.describe "Template invariants" do
     # because new base-image CVEs appear without any code change and would
     # red-flag unrelated green branches (same drift mode as the 2026-06-09
     # bundler-audit oauth2 CVE).
-    let(:scan_workflow_path) { root.join(".github/workflows/image_scan.yml") }
-    let(:scan_workflow_raw) { File.read(scan_workflow_path) }
-    let(:scan_workflow) { YAML.safe_load(scan_workflow_raw, aliases: true) }
+    def scan_workflow_path
+      root.join(".github/workflows/image_scan.yml")
+    end
+    def scan_workflow_raw
+      File.read(scan_workflow_path)
+    end
+    def scan_workflow
+      YAML.safe_load(scan_workflow_raw, aliases: true)
+    end
     # Psych (YAML 1.1) parses the unquoted `on:` trigger key as boolean true.
-    let(:triggers) { scan_workflow[true] }
-    let(:scan_job) { scan_workflow.dig("jobs", "scan_image") }
-    let(:scan_steps) { Array(scan_job && scan_job["steps"]) }
+    def triggers
+      scan_workflow[true]
+    end
+    def scan_job
+      scan_workflow.dig("jobs", "scan_image")
+    end
+    def scan_steps
+      Array(scan_job && scan_job["steps"])
+    end
 
     it "has an image_scan workflow with a scan_image job" do
       expect(File.exist?(scan_workflow_path)).to be(true),
@@ -850,7 +958,9 @@ RSpec.describe "Template invariants" do
   describe "CI persists the spec runtime log for balanced parallel splits (#488)" do
     # tmp/parallel_runtime_rspec.log seeds time-based splitting, so CI caches it across
     # the split_seed/test_shard/test jobs (#488). See /docs/developer/testing.
-    let(:ci_workflow) { YAML.safe_load(File.read(root.join(".github/workflows/ci.yml")), aliases: true) }
+    def ci_workflow
+      YAML.safe_load(File.read(root.join(".github/workflows/ci.yml")), aliases: true)
+    end
 
     def job_steps(name) = Array(ci_workflow.dig("jobs", name, "steps"))
 
@@ -893,10 +1003,18 @@ RSpec.describe "Template invariants" do
     # Puma can be SIGKILL'd before draining; mailer jobs head-of-line-block
     # sweep jobs when they share a queue. These assertions encode the panel's
     # consensus decisions so forkers inherit safe defaults.
-    let(:deploy_yml_raw) { File.read(root.join("config/deploy.yml")) }
-    let(:deploy_yml) { YAML.safe_load(deploy_yml_raw, aliases: true, permitted_classes: [ Symbol ]) }
-    let(:queue_yml_raw) { File.read(root.join("config/queue.yml")) }
-    let(:recurring_yml_raw) { File.read(root.join("config/recurring.yml")) }
+    def deploy_yml_raw
+      File.read(root.join("config/deploy.yml"))
+    end
+    def deploy_yml
+      YAML.safe_load(deploy_yml_raw, aliases: true, permitted_classes: [ Symbol ])
+    end
+    def queue_yml_raw
+      File.read(root.join("config/queue.yml"))
+    end
+    def recurring_yml_raw
+      File.read(root.join("config/recurring.yml"))
+    end
 
     # A structural assertion on a key name proves the key is spelled the way
     # the spec expects, not that the tool accepts it: `stop_wait_time` and a
@@ -941,6 +1059,13 @@ RSpec.describe "Template invariants" do
         "— the comment is the documentation. (Donal McBreen)"
     end
 
+    it "deploy.yml offers, commented, each variable deploy:check asks a shared-preset fork for" do
+      %w[TENANCY_OWNER_EMAIL TENANCY_WORKSPACE_CREATION].each do |name|
+        expect(deploy_yml_raw).to match(/^\s*#\s*#{name}:/),
+          "deploy:check names #{name} on the shared preset, so env.clear should offer it to uncomment"
+      end
+    end
+
     it "deploy.yml warns that the job: block requires migrating off SQLite" do
       # The currently-commented `servers.job:` block is a SQLite trap: SQLite is
       # single-host, so a separate job role can't share the DB file across
@@ -961,11 +1086,13 @@ RSpec.describe "Template invariants" do
 
       queues_value = workers.first["queues"]
       expect(queues_value).to be_an(Array),
-        "expected queues to be an explicit array (e.g., [default, mailers, low]) instead of " \
+        "expected queues to be an explicit array (e.g., [mailers, default, low]) instead of " \
         "the \"*\" wildcard — named queues give clear operational signals when one backs up. " \
         "Got: #{queues_value.inspect}"
       expect(queues_value).to include("mailers"),
         "expected `mailers` queue declared explicitly so mailer jobs are routable separately"
+      expect(queues_value.first).to eq("mailers"),
+        "expected `mailers` first so a sign-in link is claimed ahead of backups and sweeps"
     end
 
     it "recurring.yml routes digest_mailer to the mailers queue" do
@@ -1098,9 +1225,12 @@ RSpec.describe "Template invariants" do
     # find this in app/docs/ (rendered at /docs via markdowndocs), not buried
     # in deploy.yml comments or a design spec. These assertions catch the
     # case where we change config but forget to update the doc surface.
-    let(:deployment_doc_path) { root.join("app/docs/developer/deployment.md") }
-    let(:background_jobs_doc_path) { root.join("app/docs/developer/background-jobs.md") }
-    let(:getting_started_doc_path) { root.join("app/docs/developer/getting-started.md") }
+    def deployment_doc_path
+      root.join("app/docs/developer/deployment.md")
+    end
+    def background_jobs_doc_path
+      root.join("app/docs/developer/background-jobs.md")
+    end
 
     it "app/docs/developer/deployment.md exists and explains the Kamal+SQLite topology" do
       expect(File.exist?(deployment_doc_path)).to be(true),
@@ -1132,10 +1262,10 @@ RSpec.describe "Template invariants" do
         "expected background-jobs.md to document the `default` queue convention"
     end
 
-    it "app/docs/developer/getting-started.md mentions the docker_build CI job" do
-      content = File.read(getting_started_doc_path)
+    it "app/docs/developer/checks-on-github.md mentions the docker_build CI check" do
+      content = File.read(root.join("app/docs/developer/checks-on-github.md"))
       expect(content).to match(/docker_build/),
-        "expected getting-started.md Gate 2 CI table to include the `docker_build` job " \
+        "expected checks-on-github.md's table to include the `docker_build` check " \
         "added in #134. Without this, forkers don't realize their PRs are CI-verified " \
         "against a real production build."
     end
@@ -1193,15 +1323,12 @@ RSpec.describe "Template invariants" do
         "unaccepted preset gets a .env the app refuses to start on"
     end
 
-    # bin/setup validates the preset it reads from .fork.yml independently of
-    # bin/fork, so it carries its own copy of the list and can drift.
-    it "keeps bin/setup's preset validation in step with the initializer" do
+    it "keeps the presets bin/setup validates against in step with the initializer" do
       accepted = File.read(root.join("config/initializers/tenancy.rb"))[/valid_onboarding = \[(.*?)\]/m, 1]
                      .to_s.scan(/:(\w+)/).flatten
-      declared = File.read(root.join("bin/setup"))[/valid_presets = %w\[(.*?)\]/m, 1].to_s.split
 
-      expect(declared).to match_array(accepted),
-        "bin/setup validates presets as #{declared.inspect} but the app accepts " \
+      expect(ForkConfig::PRESETS).to match_array(accepted),
+        "ForkConfig knows presets #{ForkConfig::PRESETS.inspect} but the app accepts " \
         "#{accepted.inspect} — a drift here either rejects a valid fork or lets a " \
         "typo through into every teammate's .env"
     end
@@ -1218,9 +1345,7 @@ RSpec.describe "Template invariants" do
     # the template's own tree, so it goes inert on the same .fork.yml signal
     # the placeholder-hygiene group below switches on. Without this every
     # fork's first CI run failed here, whatever it pushed.
-    it "searches for tokens that are still present in each file" do
-      skip "fork — bin/fork already consumed these tokens" if root.join(".fork.yml").exist?
-
+    it "searches for tokens that are still present in each file", :template_only do
       stale = ForkFlow::SUBSTITUTIONS.flat_map do |path, substitutions|
         content = File.read(root.join(path))
         substitutions.reject { |from, _| content.include?(from) }.map { |from, _| "#{path}: #{from.inspect}" }
@@ -1230,6 +1355,19 @@ RSpec.describe "Template invariants" do
         "bin/fork looks for tokens that are gone: #{stale.join(', ')}. A missing token is " \
         "indistinguishable from an already-completed rename, so bin/fork would report success " \
         "while leaving template identity in every fork."
+    end
+
+    it "names the template outside the rename targets only where it means the template", :template_only do
+      means_the_template = %w[app/assets/tailwind/tokens/_brand.css config/initializers/biscuit.rb config/routes/app.rb]
+      named = IO.popen(clean_git_env, [ "git", "-C", root.to_s, "grep", "-l", "-F", ForkFlow::TEMPLATE_TOKEN ], &:read).split("\n")
+      unrenamed = (named - ForkFlow::RENAME_FILES - [ ForkFlow::CHANGELOG ] - means_the_template).reject do |path|
+        (ForkFlow::TEMPLATE_OWNED_PATHS + ForkFlow::YOURS_TO_REWRITE_PATHS.map(&:first)).any? { |owned| path.match?(owned) }
+      end
+
+      expect(unrenamed).to be_empty,
+        "#{unrenamed.join(', ')} name the template as #{ForkFlow::TEMPLATE_TOKEN}, and bin/fork leaves them as they are. " \
+        "If the name means the app (an image, a container, a service), add the file to ForkFlow::SUBSTITUTIONS; " \
+        "if it means the template, list it here. A fork's verify sweep reads a token in a comment as harmless, so it can't tell."
     end
   end
 
@@ -1242,15 +1380,117 @@ RSpec.describe "Template invariants" do
     # someone acts (#553). merge=ours means upstream fixes to fork-owned
     # locale files never arrive on sync, so the fork's own suite is the only
     # place this class of leftover can be caught.
-    it "ships no placeholder support address in fork-owned locale files" do
-      skip "template repo — placeholders are correct here" unless Rails.root.join(".fork.yml").exist?
-
+    it "ships no placeholder support address in fork-owned locale files", :fork_only do
       content = Rails.root.join("config/locales/en/pages.en.yml").read
       stale = content.scan(/[\w.+-]+@[\w.-]+\.example\b/) + content.scan(/[\w.+-]+@example\.com\b/)
       expect(stale).to be_empty,
         "placeholder support address still shipping: #{stale.uniq.join(', ')} — " \
         "set a real address in config/locales/en/pages.en.yml (bin/fork listed this " \
         "in its post-fork TODOs; this spec is the durable reminder)"
+    end
+  end
+
+  describe "where a fork finds its mail and sign-up settings" do
+    it "points the Dev Container's next steps at the quickstart" do
+      expect(File.read(root.join(".devcontainer/setup.sh"))).to include("/docs/developer/quickstart")
+    end
+
+    # Directly after MAIL_FROM these lines would conflict with a fork's mail edits on sync.
+    it "keeps the commented sign-up lines above the outbound mail comment", :template_only do
+      deploy = File.read(root.join("config/deploy.yml"))
+      mail = deploy.index("# Outbound mail:")
+      expect(deploy.index("# SIGNUP_MODE: open")).to be < mail
+      expect(deploy.index("# WORKSPACE_ON_SIGNUP:")).to be < mail
+      expect(deploy.index("# TENANCY_SHARED_WORKSPACE_SLUG:")).to be < mail
+    end
+
+    it "doesn't send .env.example readers to a removed route" do
+      expect(File.read(root.join(".env.example"))).not_to include("/registrations/new")
+    end
+  end
+
+  describe "a fork's pending list means something" do
+    def source
+      File.read(root.join("spec/code_smells/template_invariants_spec.rb"))
+    end
+
+    # A permanent skip teaches people to ignore the list: tag the example, and forks never run it.
+    it "excludes template-only and fork-only examples instead of skipping them" do
+      fork_skip = /skip .*\.fork\.yml/
+
+      expect(source.lines.grep(fork_skip).reject { |line| line.include?("fork_skip") }).to be_empty
+      expect(source.scan(/, :template_only do/).size).to be >= 5
+      expect(source.scan(/, :fork_only do/).size).to be >= 1
+    end
+
+    it "runs the root-only browser flags in the job that runs as root" do
+      expect(File.read(root.join(".github/workflows/devcontainer.yml"))).to include("spec/system/cuprite_driver_config_spec.rb")
+    end
+  end
+
+  describe "bin/fork's rename and CI's comment gate" do
+    before { load Rails.root.join("bin/fork").to_s unless defined?(ForkFlow) }
+
+    # A rename touching a long comment block fails the fork's first PR on a line it didn't write.
+    it "renames no token inside a comment block over two lines", :template_only do
+      long_blocks = ForkFlow::SUBSTITUTIONS.flat_map do |path, substitutions|
+        source = File.read(root.join(path))
+        renamed = source.lines.each_index.select { |i| substitutions.any? { |from, _| source.lines[i].include?(from) } }
+        CommentBlockCheck.new.violations(path:, source:, added_lines: renamed.map(&:succ)).map { |block| "#{path}:#{block.first}" }
+      end
+
+      expect(ForkFlow::SUBSTITUTIONS).not_to be_empty
+      expect(long_blocks).to be_empty
+    end
+  end
+
+  describe "gh in a fork" do
+    # With no default, gh offers the template first when a branch isn't pushed yet.
+    it "pushes to the fork's own repository by default, in every clone" do
+      expect(File.read(root.join("bin/setup"))).to include("git config remote.pushDefault origin")
+    end
+  end
+
+  describe "Lefthook's changed-file filters on a fork without main" do
+    def filters
+      commands = YAML.safe_load(File.read(root.join("lefthook.yml")), aliases: true).fetch("pre-push").fetch("commands")
+      commands.filter_map { |name, command| [ name, command["files"] ] if command["files"] }
+    end
+
+    # git exits 128 on a missing ref, which fails the whole push.
+    it "never names a branch a fork may not have" do
+      expect(filters.size).to be >= 3
+      expect(filters.reject { |_, files| files == "bin/branch-changes" }).to be_empty
+    end
+  end
+
+  describe "Lefthook's pre-push and the protected branches" do
+    def commands
+      YAML.safe_load(File.read(root.join("lefthook.yml")), aliases: true).dig("pre-push", "commands")
+    end
+    def check
+      commands.fetch("protected_branch", {})
+    end
+
+    it "refuses a push to an existing next or main before any other check runs" do
+      others = commands.except("protected_branch", "docker_build").values.map { |command| command["priority"] }
+
+      expect(check["run"].to_s).to include("bin/protected-branch-check {1}")
+      expect(check["use_stdin"]).to be(true), "expected use_stdin: the check reads git's pre-push ref lines"
+      expect(check["priority"]).to be_a(Integer).and(be < others.min)
+    end
+
+    it "runs on every push, filtered by nothing" do
+      expect(check).not_to be_empty
+      expect(check.keys & %w[skip glob files only exclude tags]).to be_empty
+    end
+  end
+
+  describe "bin/mail-setup can edit the shipped deploy.yml" do
+    it "finds SMTP_ADDRESS under env.clear", :template_only do
+      load root.join("bin/mail-setup") unless defined?(MailSetup)
+
+      expect(MailSetup::DeployFile.editable?(File.read(root.join("config/deploy.yml")))).to be(true)
     end
   end
 
@@ -1261,7 +1501,7 @@ RSpec.describe "Template invariants" do
   # `git remote rename` and a commit. Asserted on source because the safe way
   # to test "loading is safe" cannot itself be to load it.
   describe "bin scripts are safe to load in a spec" do
-    %w[bin/fork bin/parallel-rspec].each do |script|
+    %w[bin/fork bin/mail-setup bin/parallel-rspec].each do |script|
       it "#{script} guards top-level execution behind $PROGRAM_NAME" do
         source = File.read(root.join(script))
 
@@ -1284,41 +1524,6 @@ RSpec.describe "Template invariants" do
       expect(parse_at).to be > guard_at,
         "expected bin/fork's OptionParser block to sit INSIDE the $PROGRAM_NAME guard — " \
         "parse! mutates ARGV, so at load time it corrupts the spec runner's own arguments"
-    end
-  end
-
-  describe "bin/setup leaves a checkout whose specs can pass" do
-    # tailwindcss-rails enhances `assets:clobber` with `tailwindcss:clobber`,
-    # so the Propshaft heal below also deletes app/assets/builds/tailwind.css.
-    # bin/setup used to rebuild it only as a side effect of `exec bin/dev`,
-    # which --skip-server never reaches — leaving a fork's very first
-    # `bundle exec rspec` failing every system spec at once.
-    let(:setup_sh) { File.read(root.join("bin/setup")) }
-
-    # bin/fork records the tenancy preset in .fork.yml; bin/setup is what
-    # applies it per clone. That split is deliberate — a teammate cloning an
-    # already-forked repo runs bin/setup, never bin/fork, so if bin/setup
-    # doesn't read the provenance the second developer silently runs on the
-    # wrong tenancy mode.
-    it "applies the fork's recorded tenancy preset to .env" do
-      expect(setup_sh).to include(".fork.yml"),
-        "expected bin/setup to read .fork.yml — it is the only thing a teammate runs, " \
-        "so it must apply the fork's recorded preset to their .env"
-      expect(setup_sh).to match(/WORKSPACE_ON_SIGNUP/),
-        "expected bin/setup to write WORKSPACE_ON_SIGNUP from the recorded preset"
-    end
-
-    it "rebuilds the Tailwind stylesheet after clobbering assets" do
-      clobber = setup_sh.index("assets:clobber")
-      rebuild = setup_sh.index("tailwindcss:build")
-
-      expect(clobber).not_to be_nil, "expected bin/setup to clobber precompiled assets"
-      expect(rebuild).not_to be_nil,
-        "expected bin/setup to run tailwindcss:build — assets:clobber removes the " \
-        "compiled stylesheet, and without it every system spec fails on contrast/layout"
-      expect(rebuild).to be > clobber,
-        "tailwindcss:build must run AFTER assets:clobber, or the clobber deletes " \
-        "the stylesheet the rebuild just produced"
     end
   end
 
@@ -1352,24 +1557,26 @@ RSpec.describe "Template invariants" do
   end
 
   describe "credentials in git: keys never, encrypted files only from a fork" do
-    let(:tracked) { IO.popen(clean_git_env, [ "git", "-C", root.to_s, "ls-files", "config" ], &:read).to_s.lines.map(&:strip) }
+    def tracked
+      IO.popen(clean_git_env, [ "git", "-C", root.to_s, "ls-files", "config" ], &:read).to_s.lines.map(&:strip)
+    end
 
     it "tracks no credentials key" do
       keys = tracked.grep(/master\.key\z|credentials\/.*\.key\z/)
       expect(keys).to be_empty, "expected no credentials key tracked in git, found: #{keys.join(', ')}"
     end
 
-    it "ships no encrypted credentials from the template itself" do
-      skip "fork — a fork commits the encrypted credentials its image is built from" if root.join(".fork.yml").exist?
-
+    it "ships no encrypted credentials from the template itself", :template_only do
       blobs = tracked.grep(/\.yml\.enc\z/)
       expect(blobs).to be_empty, "expected the template to track no encrypted credentials, found: #{blobs.join(', ')}"
     end
   end
 
   describe "a deployer's local secrets stay out of git and out of the image" do
-    let(:local_secrets) { %w[config/master.key config/credentials/production.key .env fnox.local.toml age.txt] }
-    let(:dockerignore_rules) do
+    def local_secrets
+      %w[config/master.key config/credentials/production.key .env fnox.local.toml age.txt]
+    end
+    def dockerignore_rules
       File.readlines(root.join(".dockerignore"), chomp: true).grep_v(/\A\s*(#|\z)/)
     end
 
@@ -1390,6 +1597,18 @@ RSpec.describe "Template invariants" do
         "expected .gitignore to cover #{tracked_if_created.join(', ')}"
     end
 
+    it "already holds the lines Rails looks for, so a fork's first credentials:edit leaves .gitignore alone" do
+      require "rails/generators"
+      require "rails/generators/rails/encryption_key_file/encryption_key_file_generator"
+      Dir.mktmpdir do |dir|
+        FileUtils.cp(root.join(".gitignore"), dir)
+        generator = Rails::Generators::EncryptionKeyFileGenerator.new([], { quiet: true }, destination_root: dir)
+        Dir.chdir(dir) { local_secrets.grep(/\.key\z/).each { |key| generator.add_key_file(key) } }
+
+        expect(File.read(File.join(dir, ".gitignore"))).to eq(root.join(".gitignore").read)
+      end
+    end
+
     it "still lets an app commit the encrypted files it deploys from" do
       encrypted = %w[fnox.toml config/credentials/production.yml.enc config/credentials/staging.yml.enc config/credentials.yml.enc]
       ignored = encrypted.select { |path| git_ignores?(path) }
@@ -1405,35 +1624,37 @@ RSpec.describe "Template invariants" do
   end
 
   describe "parallel pull requests do not conflict on the changelog" do
-    let(:repo) { Pathname.new(Dir.mktmpdir) }
-    let(:env) do
+    def git_env
       clean_git_env.merge("GIT_AUTHOR_NAME" => "spec", "GIT_AUTHOR_EMAIL" => "spec@example.com",
                           "GIT_COMMITTER_NAME" => "spec", "GIT_COMMITTER_EMAIL" => "spec@example.com")
     end
 
-    after { FileUtils.rm_rf(repo) }
+    def git(repo, *args) = system(git_env, "git", *args, chdir: repo.to_s, out: File::NULL, err: File::NULL)
 
-    def git(*args) = system(env, "git", *args, chdir: repo.to_s, out: File::NULL, err: File::NULL)
-
-    def add_entry(line)
+    def add_entry(repo, line)
       changelog = repo.join("CHANGELOG.md")
       changelog.write(changelog.read.sub("### Added\n\n", "### Added\n\n#{line}\n"))
-      git("commit", "-q", "-am", line)
+      git(repo, "commit", "-q", "-am", line)
     end
 
     it "keeps both sides' entries when two branches append under the same heading" do
-      FileUtils.cp(root.join(".gitattributes"), repo)
-      repo.join("CHANGELOG.md").write("# Changelog\n\n## [Unreleased]\n\n### Added\n\n- An earlier entry.\n")
-      git("init", "-q", "-b", "main")
-      git("add", ".")
-      git("commit", "-q", "-m", "base")
-      git("checkout", "-q", "-b", "second")
-      add_entry("- The second pull request's entry.")
-      git("checkout", "-q", "main")
-      add_entry("- The first pull request's entry.")
+      Dir.mktmpdir do |dir|
+        repo = Pathname.new(dir)
+        FileUtils.cp(root.join(".gitattributes"), repo)
+        repo.join("CHANGELOG.md").write("# Changelog\n\n## [Unreleased]\n\n### Added\n\n- An earlier entry.\n")
+        git(repo, "init", "-q", "-b", "main")
+        git(repo, "add", ".")
+        git(repo, "commit", "-q", "-m", "base")
+        git(repo, "checkout", "-q", "-b", "second")
+        add_entry(repo, "- The second pull request's entry.")
+        git(repo, "checkout", "-q", "main")
+        add_entry(repo, "- The first pull request's entry.")
 
-      expect(git("rebase", "-q", "main", "second")).to be(true), "the rebase conflicted on CHANGELOG.md"
-      expect(repo.join("CHANGELOG.md").read).to include("- The first pull request's entry.", "- The second pull request's entry.", "- An earlier entry.")
+        rebased = git(repo, "rebase", "-q", "main", "second")
+
+        expect(rebased).to be(true), "the rebase conflicted on CHANGELOG.md"
+        expect(repo.join("CHANGELOG.md").read).to include("- The first pull request's entry.", "- The second pull request's entry.", "- An earlier entry.")
+      end
     end
   end
 
@@ -1491,6 +1712,8 @@ RSpec.describe "Template invariants" do
       %w[
         app/views/pages/**
         app/controllers/pages_controller.rb
+        spec/system/pages/**
+        spec/requests/pages_spec.rb
         config/locales/en/pages.en.yml
         config/locales/en/brand.en.yml
         config/routes/app.rb
@@ -1596,7 +1819,9 @@ RSpec.describe "Template invariants" do
     # way, and `bundle exec` doesn't have npm's "unpinned global install"
     # footgun (see #299) at all, so there's no equivalent failure mode to
     # guard against there.
-    let(:gemfile_lock) { File.read(root.join("Gemfile.lock")) }
+    def gemfile_lock
+      File.read(root.join("Gemfile.lock"))
+    end
 
     it "pins the lint gems in Gemfile.lock at an exact resolved version" do
       %w[erb_lint mdl].each do |gem_name|
@@ -1640,7 +1865,7 @@ RSpec.describe "Template invariants" do
     # grouped weekly bumps — it is load-bearing, not decoration. Covers
     # composite actions too (.github/actions/**) so they can't launder an
     # unpinned `uses:` — forward-looking; the directory doesn't exist today.
-    let(:pinnable_uses_refs) do
+    def pinnable_uses_refs
       globs = %w[
         .github/workflows/*.yml .github/workflows/*.yaml
         .github/actions/**/action.yml .github/actions/**/action.yaml
@@ -1668,7 +1893,7 @@ RSpec.describe "Template invariants" do
   end
 
   describe "no workflow runs on pull_request_target" do
-    let(:triggers_by_workflow) do
+    def triggers_by_workflow
       Dir[root.join(".github/workflows/*.{yml,yaml}").to_s].to_h do |path|
         on = YAML.safe_load(File.read(path), aliases: true).then { |workflow| workflow[true] || workflow["on"] }
         [ Pathname(path).relative_path_from(root).to_s, Array(on.is_a?(Hash) ? on.keys : on) ]
@@ -1687,11 +1912,13 @@ RSpec.describe "Template invariants" do
   end
 
   describe "jactionlint audits the workflows at one version, in CI and before a push" do
-    let(:audit_steps) do
+    def audit_steps
       YAML.safe_load(File.read(root.join(".github/workflows/workflow_audit.yml")), aliases: true)
         .fetch("jobs").values.flat_map { |job| job["steps"] }
     end
-    let(:mise_tools) { File.read(root.join("mise.toml")).scan(/^([\w-]+) = "([^"]+)"$/).to_h }
+    def mise_tools
+      File.read(root.join("mise.toml")).scan(/^([\w-]+) = "([^"]+)"$/).to_h
+    end
 
     it "pins jactionlint and the shellcheck it runs to exact versions that mise.lock locks" do
       expect(mise_tools.keys).to include("jactionlint", "shellcheck")
@@ -1723,7 +1950,7 @@ RSpec.describe "Template invariants" do
   describe "Dependabot leaves the git-tag-pinned design-system gem to hand bumps (#1261)" do
     # To Dependabot a git gem's current version is the lockfile SHA, so its default
     # cooldown proposes the newest OLDER tag as a bump — see /docs/developer/forking.
-    let(:bundler_updates) do
+    def bundler_updates
       config = YAML.safe_load(File.read(root.join(".github/dependabot.yml")))
       config.fetch("updates").find { |update| update["package-ecosystem"] == "bundler" }
     end
@@ -1758,7 +1985,7 @@ RSpec.describe "Template invariants" do
       expect(ignored).to eq(hand_bumped),
         "Dependabot's bundler ignore must list exactly the git-pinned gems and the Hot Cell family (bumped by hand " \
         "in both lockfiles together). Missing: #{(hand_bumped - ignored).join(", ")}; no longer hand-bumped, so drop " \
-        "the ignore: #{(ignored - hand_bumped).join(", ")} (/docs/developer/getting-started, /docs/developer/hot-cell)"
+        "the ignore: #{(ignored - hand_bumped).join(", ")} (/docs/developer/architecture, /docs/developer/hot-cell)"
     end
   end
 
@@ -1840,8 +2067,12 @@ RSpec.describe "Template invariants" do
       end
     end
 
-    let(:initializer) { File.read(root.join("config/initializers/hotcell.rb")) }
-    let(:operation_sources) { Dir[root.join("hotcell/operations/**/*.rb")].map { |file| File.read(file) } }
+    def initializer
+      File.read(root.join("config/initializers/hotcell.rb"))
+    end
+    def operation_sources
+      Dir[root.join("hotcell/operations/**/*.rb")].map { |file| File.read(file) }
+    end
 
     it "the cell serves exactly the operations the app configures" do
       expect(configured_operations.call(initializer)).to include("active_storage/hot_cell/server/transformers/image/vips")
@@ -1850,8 +2081,7 @@ RSpec.describe "Template invariants" do
         "and the cell requires nothing the app never calls (/docs/developer/hot-cell)"
     end
 
-    it "the Hot Cell docs sample keeps every volume deploy.yml already mounts" do
-      skip "fork — bin/fork renames deploy.yml's volumes and leaves the template's docs as they are" if root.join(".fork.yml").exist?
+    it "the Hot Cell docs sample keeps every volume deploy.yml already mounts", :template_only do
       doc = File.read(root.join("app/docs/developer/hot-cell.md"))
       sample = doc.scan(/^ *```yaml\n(.*?)^ *```/m).flatten.find { |block| block.include?("accessories:") }
       existing = YAML.safe_load(File.read(root.join("config/deploy.yml")), aliases: true, permitted_classes: [ Symbol ])["volumes"]
@@ -1906,11 +2136,21 @@ RSpec.describe "Template invariants" do
   end
 
   describe "CI scans the cell image" do
-    let(:scan_workflow) { YAML.safe_load(File.read(root.join(".github/workflows/hotcell_image_scan.yml")), aliases: true) }
-    let(:triggers) { scan_workflow[true] }
-    let(:scan_job) { scan_workflow.dig("jobs", "scan_hotcell_image") || {} }
-    let(:build_step) { Array(scan_job["steps"]).find { |step| step["uses"].to_s.include?("docker/build-push-action") } || {} }
-    let(:trivy_step) { Array(scan_job["steps"]).find { |step| step["uses"].to_s.include?("aquasecurity/trivy-action") } || {} }
+    def scan_workflow
+      YAML.safe_load(File.read(root.join(".github/workflows/hotcell_image_scan.yml")), aliases: true)
+    end
+    def triggers
+      scan_workflow[true]
+    end
+    def scan_job
+      scan_workflow.dig("jobs", "scan_hotcell_image") || {}
+    end
+    def build_step
+      Array(scan_job["steps"]).find { |step| step["uses"].to_s.include?("docker/build-push-action") } || {}
+    end
+    def trivy_step
+      Array(scan_job["steps"]).find { |step| step["uses"].to_s.include?("aquasecurity/trivy-action") } || {}
+    end
 
     it "runs on changes to the cell, and weekly only where a fork asks" do
       expect(triggers.dig("pull_request", "paths")).to include("hotcell/**", ".github/workflows/hotcell_image_scan.yml")
