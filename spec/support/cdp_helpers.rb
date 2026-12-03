@@ -20,7 +20,7 @@ module CdpHelpers
   # Await an async expression. The JS must resolve by calling the LAST argument:
   # `...then(v => arguments[arguments.length - 1](v))`. Returns the resolved value.
   def cdp_evaluate_async(js, wait: 20)
-    cdp_browser.evaluate_async(js, wait)
+    cdp_browser.evaluate("await new Promise(function (resolve) { (function () { #{js}\n }).call(null, resolve) })", timeout: wait)
   end
 
   # Register a script that runs before page scripts on every SUBSEQUENT
@@ -84,7 +84,10 @@ module CdpHelpers
     cdp_browser.network.intercept
     cdp_browser.on(:request) do |request|
       matched = pattern.is_a?(Regexp) ? request.match?(pattern) : request.url.include?(pattern)
-      matched ? yield(request) : request.continue
+      next request.continue unless matched
+
+      request.status = :held # ferrum continues any request left unhandled when the block returns
+      yield(request)
     end
   end
 
