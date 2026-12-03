@@ -2,10 +2,11 @@ require "rails_helper"
 require "yaml"
 
 RSpec.describe "the CI workflow" do
-  let(:workflow) { YAML.safe_load_file(Rails.root.join(".github/workflows/ci.yml"), aliases: true) }
-  let(:triggers) { workflow[true] || workflow["on"] }
+  def workflow = load_workflow("ci.yml")
 
   it "checks every pull request, and next and main again after every merge" do
+    triggers = workflow_triggers(workflow)
+
     expect(triggers.keys).to contain_exactly("pull_request", "push")
     expect(triggers.dig("push", "branches")).to contain_exactly("next", "main")
   end
@@ -16,13 +17,16 @@ RSpec.describe "the CI workflow" do
   end
 
   it "has no workflow-level path filters, so required checks always report" do
+    triggers = workflow_triggers(workflow)
+
     expect(triggers.dig("pull_request", "paths")).to be_nil
     expect(triggers.dig("pull_request", "paths-ignore")).to be_nil
   end
 
   describe "change lanes" do
-    let(:jobs) { workflow["jobs"] }
-    let(:full) { "needs.changes.outputs.full == 'true'" }
+    def jobs = workflow["jobs"]
+
+    def full = "needs.changes.outputs.full == 'true'"
 
     def step_running(job, command)
       jobs.dig(job, "steps").find { |step| step["run"].to_s.include?(command) }
@@ -93,8 +97,9 @@ RSpec.describe "the CI workflow" do
     end
 
     describe "a commit that differs from a green parent only in the changelog" do
-      let(:changes) { jobs["changes"] }
-      let(:green) { step_running("changes", "bin/test-plan --green-skip") }
+      def changes = jobs["changes"]
+
+      def green = step_running("changes", "bin/test-plan --green-skip")
 
       it "is looked up on every pull request and push, before the lanes, and a failed lookup falls back to them" do
         steps = changes["steps"]
@@ -134,10 +139,11 @@ RSpec.describe "the CI workflow" do
   end
 
   describe "system packages" do
-    let(:steps) { workflow["jobs"].values.flat_map { |job| job["steps"].to_a } }
-    let(:package_steps) { steps.select { |step| step["uses"] == "./.github/actions/apt-packages" } }
-    let(:action) { YAML.safe_load_file(Rails.root.join(".github/actions/apt-packages/action.yml")) }
-    let(:action_steps) { action.dig("runs", "steps") }
+    def steps = workflow["jobs"].values.flat_map { |job| job["steps"].to_a }
+
+    def package_steps = steps.select { |step| step["uses"] == "./.github/actions/apt-packages" }
+
+    def action_steps = YAML.safe_load_file(Rails.root.join(".github/actions/apt-packages/action.yml")).dig("runs", "steps")
 
     it "come through the cached action, so an Ubuntu mirror outage doesn't fail every job" do
       expect(steps.map { |step| step["run"].to_s }.grep(/apt-get/)).to be_empty

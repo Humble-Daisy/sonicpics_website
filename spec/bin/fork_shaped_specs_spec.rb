@@ -6,8 +6,6 @@ require "tmpdir"
 load Rails.root.join("bin/fork-shaped-specs")
 
 RSpec.describe ForkShapedSpecs do
-  let(:output) { StringIO.new }
-
   it "picks every spec file that names deploy.yml, and nothing else" do
     files = described_class.spec_files(Rails.root.to_s)
 
@@ -17,6 +15,7 @@ RSpec.describe ForkShapedSpecs do
 
   it "does nothing in a fork, whose own suite already runs in a fork's shape" do
     Dir.mktmpdir do |dir|
+      output = StringIO.new
       File.write(File.join(dir, ".fork.yml"), "name: acme\n")
 
       expect(described_class.new(root: dir, output:).run).to eq(0)
@@ -26,6 +25,7 @@ RSpec.describe ForkShapedSpecs do
 
   it "makes a fork of the committed tree the way the quickstart does" do
     Dir.mktmpdir do |dir|
+      output = StringIO.new
       fork = described_class.new(root: Rails.root.to_s, output:).make_fork(dir)
       deploy = File.read(File.join(fork, "config/deploy.yml"))
 
@@ -37,6 +37,7 @@ RSpec.describe ForkShapedSpecs do
 
   it "shares gems installed under vendor/bundle without leaving bin/fork an unclean tree" do
     Dir.mktmpdir do |dir|
+      output = StringIO.new
       root = File.join(dir, "root")
       system(CleanGitEnv::HASH, "git", "clone", "-q", Rails.root.to_s, root, exception: true)
       FileUtils.mkdir_p(File.join(root, "vendor/bundle"))
