@@ -4,6 +4,13 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.02
+
+### Added
+
+- An invite-only instance can turn on `ACCESS_REQUESTS` so visitors ask to be let in; operators admit or decline, get a daily digest email (`ACCESS_REQUEST_DIGEST_SCHEDULE`), and requests are swept 180 days after their decision.
+- An app can turn on `CODE_OF_CONDUCT` so everyone who signs in agrees to its code of conduct at `/code-of-conduct` before using the app, and again after the words are revised; the default words are in `config/locales/en/code_of_conduct.en.yml`.
+
 ## v2026.11.27-3
 
 ### Added
