@@ -748,10 +748,8 @@ RSpec.describe ForkFlow do
     end
   end
 
-  # A synced mirror of the template (acme/modelrails_base_mirror) is the
-  # template under another name, so TEMPLATE_REMOTE cannot know it. --template
-  # names it explicitly; the match is URL equality, never a looser pattern, so
-  # the anchoring guarantee above ("me/not_modelrails_base" is left alone) holds.
+  # A synced mirror is the template under another name; --template names it, matched by
+  # URL equality, so "me/not_modelrails_base" above is still left alone.
   describe "--template (a mirror of the template under another name)" do
     def create_mirror_bare(fx)
       mirror = fx.workdir.join("modelrails_base_mirror.git")
@@ -1357,9 +1355,8 @@ RSpec.describe ForkFlow do
       end
     end
 
-    # The script's headline claim. config/application.rb is the first file
-    # written, so deriving "already forked" from the worktree would flip true
-    # mid-rename and strand the remaining files forever.
+    # config/application.rb is written first, so "already forked" read from the
+    # worktree would flip true mid-rename and strand the remaining files.
     it "completes a rename that was interrupted partway" do
       with_fork do |fx|
         run_fork(fx, name: "my_app", yes: true)
@@ -1375,11 +1372,8 @@ RSpec.describe ForkFlow do
       end
     end
 
-    # The likeliest interruption of all: files written, commit never made (a
-    # Ctrl-C, a machine with no git identity, a failing pre-commit hook). The
-    # clean-tree preflight must not then refuse the very repair the header
-    # promises — "commit or stash first" would have the user stash their own
-    # half-finished rename.
+    # Files written, commit never made: the clean-tree preflight must not refuse the
+    # repair, or "commit or stash first" has the user stash their own half-done rename.
     it "completes a rename whose commit never happened" do
       with_fork do |fx|
         fx.repo.join("config/application.rb").write("module MyApp\nend\n")
@@ -1427,10 +1421,8 @@ RSpec.describe ForkFlow do
       end
     end
 
-    # The init path is protected by the clean-tree preflight, but a forked repo
-    # deliberately skips that check — so this is where an unscoped `git commit`
-    # would sweep a developer's staged work (a secret, a scratch file) into a
-    # commit they never intended, with no opt-in flag required.
+    # A forked repo skips the clean-tree preflight, so an unscoped `git commit` here
+    # would sweep a developer's staged work into a commit they never intended.
     it "never commits unrelated staged work" do
       with_fork do |fx|
         fork_with_personal_preset(fx)
@@ -1485,9 +1477,8 @@ RSpec.describe ForkFlow do
       end
     end
 
-    # A working-tree grep reports thousands of hits from worktrees and build
-    # artifacts, burying the handful that matter. git grep searches tracked
-    # files only.
+    # A working-tree grep buries the few real hits under worktrees and build
+    # artifacts; git grep searches tracked files only.
     it "ignores untracked artifacts" do
       with_fork do |fx|
         run_fork(fx, name: "my_app", yes: true)
@@ -1500,10 +1491,8 @@ RSpec.describe ForkFlow do
       end
     end
 
-    # The template documents its own fork seams inside block comments — a CSS
-    # /* */ in _brand.css and a multi-line <%# %> in _footer.html.erb. A
-    # line-based check can't see those and reports both as rename misses,
-    # sending forkers to "fix" prose that is correct.
+    # The template documents its fork seams in block comments (CSS /* */, multi-line
+    # <%# %>); a line-based check reports them as rename misses on correct prose.
     it "sees a token inside a CSS block comment" do
       with_fork do |fx|
         run_fork(fx, name: "my_app", yes: true)
