@@ -4,6 +4,7 @@ RSpec.describe Authentication, type: :model do
   describe "email normalization" do
     it "stores the canonical form of a provider-supplied address" do
       auth = create(:authentication, :google, email: " Ada@Home.com ")
+
       expect(auth.email).to eq("ada@home.com")
     end
   end
@@ -21,8 +22,11 @@ RSpec.describe Authentication, type: :model do
     end
 
     it "never repeats a user's address in an email row's uid" do
-      create(:user, :no_authentications).authentications.create!(provider: "email")
-      create(:user, :no_authentications).authentications.create!(provider: "email")
+      first = create(:user, :no_authentications)
+      second = create(:user, :no_authentications)
+
+      first.authentications.create!(provider: "email")
+      second.authentications.create!(provider: "email")
 
       expect(Authentication.email.map(&:uid)).not_to include(*User.pluck(:email_address))
     end
@@ -48,50 +52,61 @@ RSpec.describe Authentication, type: :model do
   describe "validations" do
     it "requires a provider" do
       auth = build(:authentication, :google, provider: nil)
+
       expect(auth).not_to be_valid
     end
 
     it "requires a uid" do
       auth = build(:authentication, :google, uid: nil)
+
       expect(auth).not_to be_valid
     end
 
     it "enforces unique provider per user" do
       user = create(:user, :no_authentications)
       create(:authentication, user: user, provider: "google", uid: "123")
+
       duplicate = build(:authentication, user: user, provider: "google", uid: "456")
+
       expect(duplicate).not_to be_valid
     end
 
     it "allows same provider for different users" do
       create(:authentication, provider: "google", uid: "123")
+
       other = build(:authentication, provider: "google", uid: "456")
+
       expect(other).to be_valid
     end
 
     describe "avatar_url format" do
       it "accepts https URLs" do
         auth = build(:authentication, :google, avatar_url: "https://example.com/avatar.png")
+
         expect(auth).to be_valid
       end
 
       it "allows blank avatar_url" do
         auth = build(:authentication, :google, avatar_url: nil)
+
         expect(auth).to be_valid
       end
 
       it "rejects http (non-TLS) URLs" do
         auth = build(:authentication, :google, avatar_url: "http://example.com/avatar.png")
+
         expect(auth).not_to be_valid
       end
 
       it "rejects URLs with embedded whitespace (prevents newline injection)" do
         auth = build(:authentication, :google, avatar_url: "https://example.com\njavascript:alert(1)")
+
         expect(auth).not_to be_valid
       end
 
       it "rejects javascript: scheme" do
         auth = build(:authentication, :google, avatar_url: "javascript:alert(1)")
+
         expect(auth).not_to be_valid
       end
     end
@@ -100,25 +115,33 @@ RSpec.describe Authentication, type: :model do
   describe "providers" do
     it "supports email provider" do
       auth = build(:authentication, provider: "email")
+
       expect(auth.email?).to be true
     end
 
     it "supports google provider" do
       auth = build(:authentication, provider: "google")
+
       expect(auth.google?).to be true
     end
 
     it "supports github provider" do
       auth = build(:authentication, provider: "github")
+
       expect(auth.github?).to be true
     end
   end
 
   describe "email verification token" do
-    let(:auth) { create(:authentication, provider: "email", verified_at: nil) }
+    def unverified_email_auth
+      create(:authentication, provider: "email", verified_at: nil)
+    end
 
     it "round-trips a signed token back to the same record" do
+      auth = unverified_email_auth
+
       token = auth.generate_token_for(:email_verification)
+
       expect(Authentication.find_by_token_for(:email_verification, token)).to eq(auth)
     end
 
@@ -127,15 +150,20 @@ RSpec.describe Authentication, type: :model do
     end
 
     it "expires the token after TOKEN_LIFETIME" do
+      auth = unverified_email_auth
       token = auth.generate_token_for(:email_verification)
+
       travel(Authentication::TOKEN_LIFETIME + 1.minute) do
         expect(Authentication.find_by_token_for(:email_verification, token)).to be_nil
       end
     end
 
     it "invalidates the token once the auth is verified (single-use)" do
+      auth = unverified_email_auth
       token = auth.generate_token_for(:email_verification)
+
       auth.verify!
+
       expect(Authentication.find_by_token_for(:email_verification, token)).to be_nil
     end
   end
@@ -143,11 +171,13 @@ RSpec.describe Authentication, type: :model do
   describe "#verified?" do
     it "returns true when verified_at is present" do
       auth = create(:authentication, :verified)
+
       expect(auth).to be_verified
     end
 
     it "returns false when verified_at is nil" do
       auth = create(:authentication)
+
       expect(auth).not_to be_verified
     end
   end
@@ -156,6 +186,7 @@ RSpec.describe Authentication, type: :model do
     it "returns only non-email providers" do
       email_auth = create(:authentication, provider: "email")
       google_auth = create(:authentication, :google)
+
       expect(Authentication.oauth).to include(google_auth)
       expect(Authentication.oauth).not_to include(email_auth)
     end
@@ -163,39 +194,55 @@ RSpec.describe Authentication, type: :model do
 end
 
 RSpec.describe Authentication, type: :model do
-  describe "verification state" do
-    let(:auth) { build(:authentication) }
+  # Turbo's stream name: each element's to_gid_param (or to_param), joined by ":".
+  def stream_name_for(user)
+    [ user, :authentications ].map { |s| s.try(:to_gid_param) || s.to_param }.join(":")
+  end
 
+  describe "verification state" do
     describe "#verified?" do
       it "is true when verified_at is present" do
+        auth = build(:authentication)
+
         auth.verified_at = Time.current
+
         expect(auth.verified?).to be true
       end
 
       it "is false when verified_at is nil" do
+        auth = build(:authentication)
+
         auth.verified_at = nil
+
         expect(auth.verified?).to be false
       end
     end
 
     describe "#pending?" do
       it "is true when verified_at is nil" do
+        auth = build(:authentication)
+
         auth.verified_at = nil
+
         expect(auth.pending?).to be true
       end
 
       it "is false when verified_at is set" do
+        auth = build(:authentication)
+
         auth.verified_at = Time.current
+
         expect(auth.pending?).to be false
       end
     end
 
     describe "#verify!" do
-      let(:auth) { create(:authentication, verified_at: nil) }
-
       it "sets verified_at to now" do
+        auth = create(:authentication, verified_at: nil)
+
         freeze_time do
           auth.verify!
+
           expect(auth.verified_at).to eq(Time.current)
         end
       end
@@ -203,15 +250,18 @@ RSpec.describe Authentication, type: :model do
   end
 
   describe "scopes" do
-    let!(:verified) { create(:authentication, verified_at: Time.current) }
-    let!(:pending)  { create(:authentication, verified_at: nil) }
-
     it ".verified returns rows with verified_at set" do
+      verified = create(:authentication, verified_at: Time.current)
+      pending = create(:authentication, verified_at: nil)
+
       expect(Authentication.verified).to include(verified)
       expect(Authentication.verified).not_to include(pending)
     end
 
     it ".pending returns rows with verified_at nil" do
+      verified = create(:authentication, verified_at: Time.current)
+      pending = create(:authentication, verified_at: nil)
+
       expect(Authentication.pending).to include(pending)
       expect(Authentication.pending).not_to include(verified)
     end
@@ -240,64 +290,70 @@ RSpec.describe Authentication, type: :model do
   describe "#display_provider" do
     it "uses the class-level display map" do
       auth = build(:authentication, provider: "github")
+
       expect(auth.display_provider).to eq("GitHub")
     end
   end
 
   describe "#only_verified_remaining?" do
-    let(:user) { create(:user, :no_authentications) }
-
     context "when this is the only verified auth for the user" do
-      let!(:auth) { user.authentications.create!(provider: "email", email: user.email_address, verified_at: Time.current) }
-
       it "returns true" do
+        user = create(:user, :no_authentications)
+        auth = user.authentications.create!(provider: "email", email: user.email_address, verified_at: Time.current)
+
         expect(auth.only_verified_remaining?).to be true
       end
     end
 
     context "when other verified auths exist for the user" do
-      let!(:auth) { user.authentications.create!(provider: "email", email: user.email_address, verified_at: Time.current) }
-      let!(:other_verified) { user.authentications.create!(provider: "google", uid: "g-1", email: "test@example.com", verified_at: Time.current) }
-
       it "returns false" do
+        user = create(:user, :no_authentications)
+        auth = user.authentications.create!(provider: "email", email: user.email_address, verified_at: Time.current)
+        user.authentications.create!(provider: "google", uid: "g-1", email: "test@example.com", verified_at: Time.current)
+
         expect(auth.only_verified_remaining?).to be false
       end
     end
 
     context "when this auth is itself unverified" do
-      let!(:auth) { user.authentications.create!(provider: "email", email: user.email_address, verified_at: nil) }
-
       it "returns false (the auth being deleted isn't a verified auth, so deletion can't reduce the verified count)" do
+        user = create(:user, :no_authentications)
+        auth = user.authentications.create!(provider: "email", email: user.email_address, verified_at: nil)
+
         expect(auth.only_verified_remaining?).to be false
       end
     end
   end
 
   describe "#claim_pending!" do
-    let(:user) { create(:user, :no_authentications) }
-    let(:authentication) { create(:authentication, user: user, pending_invitation_token: nil) }
-    let(:workspace) { create(:workspace, personal: false, join_policy: "open_link") }
-    let!(:member_role) {
-      Role.find_or_create_by!(slug: "member", workspace_id: nil) { |r|
-        r.name = "Member"
-        r.permissions = { manage_projects: true }
-      }
-    }
-    let(:link) { create(:workspace_join_link, workspace: workspace, created_by: create(:user)) }
+    def user_with_authentication
+      user = create(:user, :no_authentications)
+      [ user, create(:authentication, user: user, pending_invitation_token: nil) ]
+    end
 
-    before do
-      allow(Rails.configuration.x.signup).to receive(:permitted_join_strategies).and_return(%i[invite open_link])
+    def open_link_workspace
+      permit_open_join_links
+      workspace = create(:workspace, :open_link)
+      [ workspace, create(:workspace_join_link, workspace: workspace, created_by: create(:user)) ]
+    end
+
+    def park_join_link(authentication, link)
+      authentication.update!(pending_join_link_digest: WorkspaceJoinLink.digest(link.plaintext_token))
     end
 
     it "is a no-op with no problems when nothing is parked" do
+      user, authentication = user_with_authentication
+
       result = nil
       expect {
         result = authentication.claim_pending!(user)
       }.not_to change(user.workspaces, :count)
+
       expect(result.problems).to be_empty
     end
 
     it "clears the invitation token when it matches no invitation" do
+      user, authentication = user_with_authentication
       authentication.update!(pending_invitation_token: "no-such-token-anywhere")
 
       result = authentication.claim_pending!(user)
@@ -307,6 +363,8 @@ RSpec.describe Authentication, type: :model do
     end
 
     it "accepts the invitation and clears the token on success" do
+      Role.system_default!("member")
+      user, authentication = user_with_authentication
       invitation = create(:invitation, email: user.email_address)
       authentication.update!(pending_invitation_token: invitation.token)
 
@@ -318,6 +376,7 @@ RSpec.describe Authentication, type: :model do
     end
 
     it "reports :invitation_consumed and clears the token when the invitation is stale" do
+      user, authentication = user_with_authentication
       invitation = create(:invitation, :expired, email: user.email_address)
       authentication.update!(pending_invitation_token: invitation.token)
 
@@ -327,15 +386,14 @@ RSpec.describe Authentication, type: :model do
       }.not_to raise_error
 
       expect(result.problems).to eq([ :invitation_consumed ])
-      # One-shot claim: verify never retries, so a stale invitation's token
-      # must not survive as orphaned state (previously it leaked here).
+      # One-shot claim: verify never retries, so a stale token must not linger.
       expect(authentication.reload.pending_invitation_token).to be_nil
     end
 
     it "reports :invitation_email_mismatch and clears the token when the invitation is for a different email" do
+      user, authentication = user_with_authentication
       invitation = create(:invitation, email: "invited@example.com")
       authentication.update!(pending_invitation_token: invitation.token)
-      # `user`'s email differs from the invitation's address.
 
       result = nil
       expect {
@@ -348,13 +406,19 @@ RSpec.describe Authentication, type: :model do
     end
 
     it "clears the join digest when it matches no link" do
+      user, authentication = user_with_authentication
       authentication.update!(pending_join_link_digest: "no-such-token")
+
       authentication.claim_pending!(user)
+
       expect(authentication.reload.pending_join_link_digest).to be_nil
     end
 
     it "admits the user as Member and clears the join digest on success" do
-      authentication.update!(pending_join_link_digest: WorkspaceJoinLink.digest(link.plaintext_token))
+      Role.system_default!("member")
+      user, authentication = user_with_authentication
+      workspace, link = open_link_workspace
+      park_join_link(authentication, link)
 
       result = authentication.claim_pending!(user)
 
@@ -365,31 +429,40 @@ RSpec.describe Authentication, type: :model do
     end
 
     it "silently clears the join digest when the link has been revoked" do
+      user, authentication = user_with_authentication
+      _workspace, link = open_link_workspace
       link.revoke!
-      authentication.update!(pending_join_link_digest: WorkspaceJoinLink.digest(link.plaintext_token))
+      park_join_link(authentication, link)
 
       result = nil
       expect {
         result = authentication.claim_pending!(user)
       }.not_to change(user.workspaces, :count)
+
       expect(authentication.reload.pending_join_link_digest).to be_nil
       expect(result.problems).to be_empty
     end
 
     it "silently clears the join digest when the workspace's policy is no longer open_link" do
-      authentication.update!(pending_join_link_digest: WorkspaceJoinLink.digest(link.plaintext_token))
+      user, authentication = user_with_authentication
+      workspace, link = open_link_workspace
+      park_join_link(authentication, link)
       workspace.update!(join_policy: "invite")
 
       expect {
         authentication.claim_pending!(user)
       }.not_to change(user.workspaces, :count)
+
       expect(authentication.reload.pending_join_link_digest).to be_nil
     end
 
     it "reports :join_link_at_capacity and clears the spent digest when the workspace is full" do
+      Role.system_default!("member")
+      user, authentication = user_with_authentication
+      workspace, link = open_link_workspace
       workspace.update!(max_members: 1)
-      create(:membership, workspace: workspace, user: create(:user), role: member_role)
-      authentication.update!(pending_join_link_digest: WorkspaceJoinLink.digest(link.plaintext_token))
+      create(:membership, workspace: workspace, user: create(:user), role: Role.system_default!("member"))
+      park_join_link(authentication, link)
 
       result = nil
       expect {
@@ -397,20 +470,16 @@ RSpec.describe Authentication, type: :model do
       }.not_to raise_error
 
       expect(result.problems).to eq([ :join_link_at_capacity ])
-      # The token represents a one-shot claim. A capacity failure is terminal
-      # for this attempt (verify never retries), so the token must not survive
-      # the rollback and linger as orphaned state.
+      # A capacity failure is terminal too: the digest must not survive the rollback.
       expect(authentication.reload.pending_join_link_digest).to be_nil
     end
   end
 
   describe "broadcasting" do
-    let(:user) { create(:user, :no_authentications) }
-    # Turbo broadcasts to the stream name computed by stream_name_from([user, :authentications]),
-    # which concatenates each element's to_gid_param (or to_param) with ":".
-    let(:stream_name) { [ user, :authentications ].map { |s| s.try(:to_gid_param) || s.to_param }.join(":") }
-
     it "broadcasts a refresh to the user's authentications stream on create" do
+      user = create(:user, :no_authentications)
+      stream_name = stream_name_for(user)
+
       expect {
         user.authentications.create!(provider: "google", uid: "g-broadcast-1",
           email: "test@example.com", verified_at: Time.current)
@@ -418,6 +487,8 @@ RSpec.describe Authentication, type: :model do
     end
 
     it "broadcasts a refresh on update (e.g., verify!)" do
+      user = create(:user, :no_authentications)
+      stream_name = stream_name_for(user)
       auth = user.authentications.create!(provider: "google", uid: "g-broadcast-2",
         email: "test@example.com", verified_at: nil)
 
@@ -427,6 +498,8 @@ RSpec.describe Authentication, type: :model do
     end
 
     it "broadcasts a refresh on destroy (cancel pending or unlink)" do
+      user = create(:user, :no_authentications)
+      stream_name = stream_name_for(user)
       auth = user.authentications.create!(provider: "google", uid: "g-broadcast-3",
         email: "test@example.com", verified_at: Time.current)
 
@@ -449,8 +522,9 @@ RSpec.describe Authentication, type: :model do
 
     it "broadcasts the change like an update would" do
       auth = create(:authentication)
-      expect(auth).to receive(:broadcast_changes).once
-      auth.verify!
+      stream_name = stream_name_for(auth.user)
+
+      expect { auth.verify! }.to have_broadcasted_to(stream_name).exactly(:once)
     end
   end
 end

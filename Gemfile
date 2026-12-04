@@ -3,8 +3,8 @@ source "https://rubygems.org"
 ruby file: ".tool-versions"
 
 # Rails main at a full commit, moved by hand; Dependabot ignores it.
-# See /docs/developer/getting-started (Rails comes from a pinned commit).
-gem "rails", github: "rails/rails", ref: "0901f2cc03e7c8dc9bc1d3be67895be7ee0141ea"
+# See /docs/developer/architecture (Rails comes from a pinned commit).
+gem "rails", github: "rails/rails", ref: "7a78da5a5576d7ab7549b10fb13156788478ba35"
 # Security floor: resolv < 0.7.2 carries CVE-2026-80212. Ruby 4.0.9 ships 0.7.2
 # as the default gem; the pin keeps a fork's fresh resolve from landing below it.
 gem "resolv", ">= 0.7.2"
@@ -29,7 +29,7 @@ gem "tailwindcss-rails"
 gem "bcrypt", "~> 3.1.7"
 
 # Auth: OAuth providers and password breach checking
-gem "webauthn", "~> 3.0"
+gem "webauthn", "~> 3.5"
 gem "omniauth"
 gem "omniauth-google-oauth2"
 gem "omniauth-github"
@@ -37,15 +37,15 @@ gem "omniauth-rails_csrf_protection"
 gem "pwned"
 gem "pundit"
 gem "pagy"
-gem "markdowndocs", "~> 0.11"
+gem "markdowndocs", "~> 0.12"
 
 # User-facing notifications (in-app, email, digest) — see `app/notifiers/`.
-gem "noticed", "~> 3.1"
+gem "noticed", "~> 3.2"
 
 # IDN punycode conversion for email domain canonicalization (EmailNormalizer).
 # Already pulled in transitively by capybara/webmock in test, but those are
 # dev/test-only — so we declare it explicitly for production.
-gem "addressable", "~> 2.8"
+gem "addressable", "~> 2.10"
 
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem "tzinfo-data", platforms: %i[ windows jruby ]
@@ -72,7 +72,7 @@ gem "ruby-vips", require: false
 gem "active_storage_validations"
 gem "activestorage-hotcell-client"
 # The object_storage service in config/storage.yml; without it production can't upload its database backups.
-gem "aws-sdk-s3", "~> 1.0", require: false
+gem "aws-sdk-s3", "~> 1.245", require: false
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
@@ -93,7 +93,7 @@ group :development, :test do
   gem "i18n-tasks", "~> 1.0", require: false
 
   # bin/release: the next → release/<name> → main flow [https://github.com/dschmura/release_flow]
-  gem "release_flow", "~> 0.1.1", require: false
+  gem "release_flow", "~> 0.3.0", require: false
 
   # Omakase Ruby styling [https://github.com/rails/rubocop-rails-omakase/]
   gem "rubocop-rails-omakase", require: false
@@ -146,7 +146,7 @@ gem "lexxy", "~> 1.0"
 # Runtime dependency: the vendored app/components/ui/* are ViewComponents and are
 # loaded in production. This MUST stay a top-level gem — modelrails_ui (below) only
 # GENERATES the components in development and is excluded from production.
-gem "view_component", "~> 4.18"
+gem "view_component", "~> 4.25"
 
 # Runtime dependency of the vendored ApplicationComponent#cn helper: tailwind_merge
 # resolves conflicting Tailwind utilities so a per-instance `class:` passthrough
@@ -161,7 +161,7 @@ group :development do
   # moment the branch moves). Dev-only, so no production/runtime impact.
   # Setup: run `rails g modelrails_ui:agent_rules` to scaffold your local agent rules
   # (.modelrails_ui/ + a CLAUDE.md import — kept local, like CLAUDE.md itself).
-  gem "modelrails_ui", git: "https://github.com/dschmura/modelrails_ui.git", tag: "v0.25.0"
+  gem "modelrails_ui", git: "https://github.com/dschmura/modelrails_ui.git", tag: "v0.26.0"
 
   # Living documentation / component explorer for the vendored UI::* components
   # (scaffolded by `rails g modelrails_ui:lookbook`). Mounted at /lookbook in

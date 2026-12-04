@@ -1,7 +1,7 @@
 ---
 title: Project Collaboration
 description: Creating projects, managing members, inviting collaborators, working with resources, and enabling project tools and clientside access
-keywords: project members collaboration resources documents invitations roles creator editor viewer pin reposition tools clientside client
+keywords: project members collaboration resources documents invitations roles creator editor viewer reposition tools clientside client
 ---
 
 # Project Collaboration
@@ -25,10 +25,17 @@ Project-level roles are simpler than workspace roles, using a three-tier enum:
 | Role | Can edit resources | Can manage members | Assigned how |
 |------|-------------------|-------------------|--------------|
 | **Creator** | Yes | Yes | Automatically on creation |
-| **Editor** | Yes | No | Invitation or member add |
+| **Editor** | Their own | No | Invitation or member add |
 | **Viewer** | No | No | Invitation or member add |
 
-Project roles are checked via `ProjectMembership#role` (an enum), not via the JSON permissions system used at the workspace level.
+Project roles are checked via `ProjectMembership#role` (an enum), not via the JSON permissions system used at the workspace level. A member keeps the role they were added with; there is no control yet for changing it.
+
+## Who sees which projects
+
+Owners see every project in the workspace. Admins, Members and Viewers see
+only the projects they've been added to, even when they can manage people or
+projects elsewhere in the workspace. To let someone see a project, add them on
+its members page.
 
 ## Managing Project Members
 
@@ -50,21 +57,13 @@ Invite someone who isn't yet a workspace member:
 
 This dual-level acceptance happens atomically in `Invitation#accept!`.
 
-### Changing Roles
+### Remove someone from one project only
 
-Update a member's project role between creator, editor, and viewer.
-
-### Removing Members
-
-Destroy the `ProjectMembership` record. The user remains a workspace member.
-
-## Pinning Projects
-
-Users can pin their favorite projects for quick access:
-
-**Routes:** `POST /workspaces/:slug/projects/:slug/pin` (pin) and `DELETE` on the same path (unpin) — a singular end-state resource, so retried requests are idempotent rather than toggling.
-
-The controller finds your membership via `Current.user` (never a URL param) to prevent IDOR attacks. Pinned projects appear first in the project list.
+On the project's members page, choose **Remove** on their row. They lose
+access to this project, but they're still a member of the workspace and of
+any other project they're in. To remove them from the workspace altogether,
+deactivate them instead: see
+[Remove someone who left](/docs/user/workspaces#remove-someone-who-left).
 
 ## Resources
 
@@ -113,7 +112,7 @@ See the [Extending](/docs/developer/extending) guide for how to add new resource
 
 Each project has an independently configurable set of **tools** — navigable sections of the project (for example, the docs area). Tools appear as a tab bar on the project home page.
 
-**Configuration route:** `GET/PATCH /workspaces/:slug/projects/:slug/tools`
+**Configuration route:** `GET /workspaces/:slug/projects/:slug/tools/edit` · `PATCH /workspaces/:slug/projects/:slug/tools`
 **Controller:** `Workspaces::Projects::ToolsController`
 
 The available tool catalogue is defined in code via `ProjectTools::Registry` (see `app/lib/project_tools/`). Each `ProjectTools::Tool` entry declares a key, a route-helper name, and whether it is enabled by default. New tools are registered in `config/initializers/project_tools.rb` using `ProjectTools::Registry.register(...)`.
@@ -125,36 +124,11 @@ Per-project state is stored as a JSON array of key strings in `projects.enabled_
 
 New projects receive the registry's default enabled set (`Registry.default_keys`). The only built-in tool currently shipped is `:docs`.
 
-See [Project Tools](/docs/user/project-tools) for the full reference.
+See [Project Tools](/docs/developer/project-tools) for the full reference.
 
-## Clientside (External Client Access)
+## Share with a client
 
-A project can optionally expose a read-only **client area** to external users who are _not_ workspace members.
-
-**Enabling clientside:**
-
-`GET/PATCH /workspaces/:slug/projects/:slug/clientside`
-`Controller: Workspaces::Projects::ClientsidesController`
-
-Toggle the `clientside_enabled` flag on the project. When disabled, client invitations cannot be sent and the client area is inaccessible.
-
-**Inviting clients:**
-
-`GET /workspaces/:slug/projects/:slug/client_invitations/new`
-`POST /workspaces/:slug/projects/:slug/client_invitations`
-`Controller: Workspaces::Projects::ClientInvitationsController`
-
-Send an invitation to an external email address and company name. The invitation flow reuses the shared `Invitation` bearer-token system — `Invitation.invite_client!` creates the record and sends the email.
-
-**Client access model:**
-
-Each accepted invitation creates a `ClientAccess` record linking the external `User` to the project. Clients are regular authenticated Users but are never workspace members — they hold no `Membership`, consume no seat, and are invisible to Pundit workspace policies. The relationship is tracked as `Project has_many :client_accesses`.
-
-**What clients can see:**
-
-Clients access the project through the separate `Clientside::` controller namespace. They can only see resources where `Resource#client_visible?` returns true — i.e. the resource is both `published` and `shared_with_client` (`resources.shared_with_client` column). The project's `client_visible_resources` helper returns this filtered, positioned set.
-
-See [Clientside](/docs/user/clientside) for the full reference.
+A project can give someone outside your team, such as a customer, a read-only view of the documents you choose. They never join the workspace. [Share with a Client](/docs/user/clientside) has the steps.
 
 ## Project Lifecycle
 
@@ -164,7 +138,7 @@ Like workspaces, projects are **Active** by default and can be **Archived** (rev
 
 **Route:** `POST /workspaces/:workspace_slug/projects/:slug/archival` (archive) · `DELETE .../archival` (restore)
 
-Archiving moves a project out of the active list — "you can bring it back anytime from the **Archived** section." An archived project stays readable to its members and to external clients on shared resources (see [Clientside](/docs/user/clientside)). **Restore** returns it to Active.
+Archiving moves a project out of the active list — "you can bring it back anytime from the **Archived** section." An archived project stays readable to its members and to external clients on shared resources (see [Share with a Client](/docs/user/clientside)). **Restore** returns it to Active.
 
 ### Delete (permanent)
 

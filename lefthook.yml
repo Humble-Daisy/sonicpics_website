@@ -1,4 +1,4 @@
-# Lefthook git hooks: the local half of CI, never skipped — see /docs/developer/getting-started (Gate 1).
+# Lefthook git hooks: the local half of CI, never skipped — see /docs/developer/before-you-push.
 # A push with no changed files to check (a rebase replay) runs none of them but docker_build; CI is the gate then.
 
 pre-commit:
@@ -11,6 +11,9 @@ pre-commit:
     comment_blocks:
       glob: "*.{rb,rake,erb,js,css,yml,yaml}"
       run: mise exec -- bin/comment-block-check {staged_files}
+    yaml_syntax:
+      glob: "*.{yml,yaml}"
+      run: mise exec -- bin/yaml-check {staged_files}
     schema_parity:
       glob: "db/schema.rb"
       run: mise exec -- bin/rails runner spec/migrations/support/fresh_migrate_probe.rb
@@ -20,16 +23,20 @@ pre-push:
   # must be built before rspec's system specs read it, and the slow image build goes last.
   piped: true
   commands:
+    protected_branch:
+      priority: 1
+      use_stdin: true
+      run: mise exec -- bin/protected-branch-check {1}
     tailwind_build:
       tags: assets
-      priority: 1
+      priority: 2
       run: mise exec -- bin/rails tailwindcss:build
       skip:
         - merge
         - rebase
     brakeman:
       tags: security
-      priority: 2
+      priority: 3
       run: mise exec -- bundle exec brakeman --no-pager -q
       skip:
         - merge
@@ -38,14 +45,16 @@ pre-push:
       # Updates the advisory DB first, as CI's fresh clone does, so the verdicts match (#371, #1424); offline it fails.
       # The importmap audit is deliberately not mirrored: it POSTs to the npm registry (#984).
       tags: security
-      priority: 3
+      priority: 4
+      files: bin/branch-changes
+      glob: "{Gemfile.lock,hotcell/Gemfile.lock}"
       run: mise exec -- bin/bundler-audit check --update && mise exec -- bin/bundler-audit check hotcell
       skip:
         - merge
         - rebase
     rubocop:
       tags: style
-      priority: 4
+      priority: 5
       run: mise exec -- bundle exec rubocop -f simple
       skip:
         - merge
@@ -53,7 +62,9 @@ pre-push:
     erb_lint:
       # Matches CI's static job (rake erb:check). erb_lint is a Ruby gem: the npm linter it replaced needed Node.
       tags: style
-      priority: 5
+      priority: 6
+      files: bin/branch-changes
+      glob: "*.erb"
       run: mise exec -- bundle exec rake erb:check
       skip:
         - merge
@@ -61,7 +72,9 @@ pre-push:
     markdown_lint:
       # Mirrors CI's static job (rake markdown:check); missing here until #193 caught CI-only drift.
       tags: style
-      priority: 6
+      priority: 7
+      files: bin/branch-changes
+      glob: "*.md"
       run: mise exec -- bundle exec rake markdown:check
       skip:
         - merge
@@ -69,8 +82,8 @@ pre-push:
     jactionlint:
       # The workflow audit's linter, offline here; CI adds the online checks. Same inputs as its paths.
       tags: style
-      priority: 6
-      files: git diff --name-only origin/main...HEAD
+      priority: 7
+      files: bin/branch-changes
       glob: "{.github/**,mise.toml,mise.lock}"
       run: mise exec -- jactionlint
       skip:
@@ -78,21 +91,20 @@ pre-push:
         - rebase
     rspec:
       tags: test
-      priority: 7
+      priority: 8
+      # CI=true keeps Capybara's 10s wait under a loaded hook (spec/support/capybara.rb). The full suite runs
+      # in CI on every merge; bin/parallel-rspec runs it here by hand — see /docs/developer/testing.
       env:
         CI: "true"
-      # bin/parallel-rspec = full suite across all cores + integrity gates
-      # (example-count parity, merged coverage floor). Same gates as CI's test
-      # job. Worker count: PARALLEL_TEST_PROCESSORS env or core count.
-      run: mise exec -- bin/parallel-rspec
+      run: mise exec -- bin/test-plan --run
       skip:
         - merge
         - rebase
     docker_build:
       tags: build
-      # Diffed against main, not the push range, so a rebase replay still builds.
+      # Diffed against the base branch, not the push range, so a rebase replay still builds.
       # Same inputs as docker_build.yml's paths.
-      files: git diff --name-only origin/main...HEAD
+      files: bin/branch-changes
       glob: "{Dockerfile,.dockerignore,Gemfile,Gemfile.lock,.tool-versions,bin/docker-entrypoint}"
       run: mise exec -- bin/docker-build-check
       skip:
@@ -100,9 +112,9 @@ pre-push:
         - rebase
     hotcell_build:
       tags: build
-      priority: 8
-      # The Hot Cell image, built only when hotcell/ changed; diffed against main like docker_build.
-      files: git diff --name-only origin/main...HEAD
+      priority: 9
+      # The Hot Cell image, built only when hotcell/ changed; diffed like docker_build.
+      files: bin/branch-changes
       glob: "hotcell/**"
       run: docker build --pull hotcell
       skip:

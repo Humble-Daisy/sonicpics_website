@@ -4,10 +4,6 @@ require "rails_helper"
 
 # The header paints from the chrome tokens, so a fork rebrands it from _brand.css alone.
 RSpec.describe "Header chrome", type: :system do
-  let(:user) { create(:user) }
-
-  before { sign_in_via_form(user) }
-
   def computed(selector, property)
     page.evaluate_script(
       "getComputedStyle(document.querySelector(#{selector.to_json}))[#{property.to_json}]"
@@ -60,7 +56,9 @@ RSpec.describe "Header chrome", type: :system do
   def wordmark = "header a[href='#{root_path}'] span"
 
   it "lets a brand stylesheet that loads before the app's set the chrome" do
-    visit root_path
+    sign_in_via_form(create(:user))
+
+    visit new_session_path
     page.execute_script(<<~JS)
       var brand = document.createElement("style");
       brand.textContent = ":root { --color-chrome: oklch(35% 0.12 150); " +
@@ -77,7 +75,9 @@ RSpec.describe "Header chrome", type: :system do
   end
 
   it "keeps today's header with the chrome family at its defaults" do
-    visit root_path
+    sign_in_via_form(create(:user))
+
+    visit new_session_path
     unbrand_the_chrome
 
     expect(computed("header", "backgroundColor")).to eq(resolved("--color-surface-raised"))
@@ -88,7 +88,9 @@ RSpec.describe "Header chrome", type: :system do
   end
 
   it "paints the bar from the chrome tokens once a brand sets them" do
-    visit root_path
+    sign_in_via_form(create(:user))
+
+    visit new_session_path
     brand_the_chrome
 
     expect(computed("header", "backgroundColor")).to eq(resolved("--color-chrome"))
@@ -100,7 +102,9 @@ RSpec.describe "Header chrome", type: :system do
   end
 
   it "leaves the account menu on its own surface under a branded bar" do
-    visit root_path
+    sign_in_via_form(create(:user))
+
+    visit new_session_path
     brand_the_chrome
     find("#user-menu-button").click
 
@@ -110,7 +114,9 @@ RSpec.describe "Header chrome", type: :system do
   end
 
   it "rings the bar's controls in the chrome focus color" do
-    visit root_path
+    sign_in_via_form(create(:user))
+
+    visit new_session_path
     brand_the_chrome
     cdp_execute("document.activeElement && document.activeElement.blur()")
     reached = (1..15).any? do
@@ -123,8 +129,10 @@ RSpec.describe "Header chrome", type: :system do
   end
 
   it "keeps the mobile menu panel on its own surface under a branded bar" do
+    sign_in_via_form(create(:user))
+
     page.current_window.resize_to(390, 900)
-    visit root_path
+    visit new_session_path
     brand_the_chrome
     find("header button[aria-controls='mobile-menu-panel']").click
 
@@ -133,7 +141,9 @@ RSpec.describe "Header chrome", type: :system do
   end
 
   it "stays AAA in both themes once a brand sets the chrome" do
-    visit root_path
+    sign_in_via_form(create(:user))
+
+    visit new_session_path
     brand_the_chrome
 
     expect_aaa_in_both_themes(include: "header")

@@ -45,6 +45,11 @@ your `SIGNUP_MODE`:
   bin/rails runner 'User.create!(email_address: "me@example.com", first_name: "Me", last_name: "Operator")'
   ```
 
+These commands run wherever the database is. On a Kamal deploy, `bin/rails` on
+your laptop reaches your development database, and production would still have no
+account. Use `bin/kamal console` for the `User.create!` line, and
+`bin/kamal app exec --reuse "bin/rails 'operators:grant[me@example.com]'"` for the tasks.
+
 Either way, then:
 
 ```sh
@@ -145,6 +150,10 @@ so set a password in that first window if outbound mail isn't wired up yet.
   confirm a block. `ActivityLog::INVITER_UNREADABLE_ACTIONS` names them and
   the feed filters them out. If you add an action whose existence would tell
   an inviter something a recipient chose not to tell them, add it there too.
+- **Access requests** (`/operations/access_requests`) — only when
+  `ACCESS_REQUESTS` is on. Pending requests first; admit lets the address sign
+  up, decline closes the request. Operators get a daily count by email; see
+  [Access requests](users-and-workspaces#access-requests).
 - **Operators** (`/operations/operatorships`) — who can do all this, and who
   granted them. Granting takes an email that must already belong to a user;
   revoking removes an `Operatorship`, except the last one — see [How it

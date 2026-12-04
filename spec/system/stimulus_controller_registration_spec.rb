@@ -3,9 +3,9 @@ require "rails_helper"
 # A controller works whether or not it is registered before the lazy loader,
 # so no other assertion in the suite can see this — only the console (#1072).
 RSpec.describe "Stimulus controller registration", type: :system do
-  # A `let`, not a constant: a bare constant in a describe block lands on
+  # A method, not a constant: a bare constant in a describe block lands on
   # Object and collides across parallel workers (#607).
-  let(:console_capture_js) do
+  def console_capture_js
     <<~JS
       window.__consoleErrors = [];
       const originalConsoleError = console.error;
@@ -25,7 +25,7 @@ RSpec.describe "Stimulus controller registration", type: :system do
   before { cdp_add_init_script(console_capture_js) }
 
   it "logs no console error on the signed-out landing page" do
-    visit "/"
+    visit new_session_path
 
     expect(console_errors).to be_empty
   end
