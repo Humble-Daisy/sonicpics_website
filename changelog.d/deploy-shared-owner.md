@@ -1,0 +1,1 @@
+- The shared workspace names its owner and closes workspace creation in the production config, which the template's deploy check now requires.
