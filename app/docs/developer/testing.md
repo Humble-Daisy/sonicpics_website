@@ -174,6 +174,12 @@ Every entry is an unused-eager-loading safelist: a preload kept on purpose becau
 
 The N+1 safelist is empty on purpose (#1054). A Bullet safelist is global, keyed by class and association across the whole app, so an entry that accepts an N+1 on one page would also hide a real one everywhere else. The notifications index's second-level traversals off the polymorphic `event.record` go through `ApplicationNotifier.preload_records` instead, guarded by `spec/requests/settings/notifications_record_preloads_spec.rb`.
 
+### Replaying the media tools
+
+Cleaning one video starts `ffprobe`, `ffmpeg` and `exiftool` about eleven times. A group that cleans the same clip again and again only to reach the state it tests can take the `:replay_media_tools` tag. The first run of each command is real; the same command on the same bytes is then answered from that run, for the rest of the process. A change to the tool, an argument, a deadline or the file runs it again, and a failed run is never kept.
+
+Leave the tag off a spec whose subject is the tools or the cleaning itself, such as `spec/models/stored_file/video_cleaning_spec.rb`.
+
 ### Rake task specs load once
 
 A spec that invokes a rake task calls `RakeTasks.load_once`
