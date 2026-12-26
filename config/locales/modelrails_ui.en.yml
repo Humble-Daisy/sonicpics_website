@@ -89,6 +89,12 @@ en:
       digit: "Digit %{index} of %{total}"
     link:
       new_tab: "(opens in a new tab)"
+    markdown:
+      # The spoken name of a table that people typed, on the region that scrolls it.
+      table: "Table"
+      # The spoken names of the box in front of a task.
+      done: "Done"
+      not_done: "Not done"
     navigation_menu:
       nav_label: "Main"
     meter:
