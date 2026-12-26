@@ -30,6 +30,14 @@ module UI
     def default
     end
 
+    # Formatting needs the CommonMarker gem. Without it, the same text shows as it was typed.
+    def everything_that_comes_out
+    end
+
+    # Scripts, images and links that could do harm leave only their text.
+    def text_from_a_stranger
+    end
+
     # @!endgroup
 
     # @!group Reference
