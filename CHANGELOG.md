@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.26-4
+
+### Fixed
+
+- "Skip to content", a link in an error summary and other links to a place on the same page no longer reload the page, so what you typed stays.
+
 ## v2026.12.26-3
 
 ### Security
