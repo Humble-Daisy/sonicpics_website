@@ -29,6 +29,18 @@ module UI
     def default
     end
 
+    # The title takes the language's place. Tab to the code and press Right to read the rest.
+    def titled_with_a_long_line
+    end
+
+    # The plus and minus signs say what changed, not only the colors.
+    def diff
+    end
+
+    # No language, no title and no button.
+    def plain_output
+    end
+
     # @!endgroup
 
     # @!group Reference
