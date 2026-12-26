@@ -4,6 +4,13 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.26-5
+
+### Added
+
+- New `code_block` component: code that people can read, scroll with the keyboard and copy exactly as it was written.
+- New `markdown` component: shows text that people typed, such as a comment, safely and with its formatting.
+
 ## v2026.12.26-4
 
 ### Fixed
