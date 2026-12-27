@@ -18,6 +18,7 @@ module Reauthenticatable
     return if Current.session&.reauthenticated?
 
     store_reauthentication_return_to
+    keep_typed_until_confirmed
     email_reauthentication_code
     respond_to do |format|
       format.html { redirect_to new_settings_reauthentication_path }
@@ -64,11 +65,22 @@ module Reauthenticatable
     end
   end
 
+  # Session cookies hold 4 KB, so anything long is left to be typed again.
+  def keep_typed_until_confirmed
+    typed = typed_to_keep
+    session[:typed_before_reauthentication] = (typed if typed.to_json.bytesize <= 1.kilobyte)
+  end
+
+  # Override to return what the stopped form held, as a hash. Never a password. It comes back in
+  # `flash[:typed]` on the page the person returns to.
+  def typed_to_keep = nil
+
   # A stopped press isn't replayed, so say to make it again. Opening a page needs no such word.
   def ask_for_the_press_again
     return unless session.delete(:repeat_after_reauthentication)
 
     flash[:notice] = t("settings.reauthentications.create.confirmed")
+    flash[:typed] = session.delete(:typed_before_reauthentication)
   end
 
   def reauthentication_return_to
