@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.27
+
+### Fixed
+
+- Choosing a role on an empty invitation no longer offers a draft with nothing in it, and no longer replaces a draft that is still on offer.
+
 ## v2026.12.26-5
 
 ### Added
