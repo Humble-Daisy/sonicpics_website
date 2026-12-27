@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.27-2
+
+### Changed
+
+- Typing in a form no longer replaces an earlier draft that is still on offer. The draft stays until you pick Recover or Discard; until then, what you type is not backed up.
+
 ## v2026.12.27
 
 ### Fixed
