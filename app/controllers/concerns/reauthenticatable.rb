@@ -18,6 +18,7 @@ module Reauthenticatable
     return if Current.session&.reauthenticated?
 
     store_reauthentication_return_to
+    email_reauthentication_code
     respond_to do |format|
       format.html { redirect_to new_settings_reauthentication_path }
       # XHR factor flows (passkey enrollment) get a signal to navigate rather
@@ -27,6 +28,16 @@ module Reauthenticatable
                status: :forbidden
       end
     end
+  end
+
+  # Only for a press: a browser may load a page ahead of a click. Never over a code that still works,
+  # so repeated presses can't fill an inbox.
+  def email_reauthentication_code
+    return if request.get? || request.head?
+    return unless Current.user.available_reauth_factors == [ :email ]
+    return if ReauthenticationChallenge.pending_for?(Current.user)
+
+    ReauthenticationMailer.code(Current.user, ReauthenticationChallenge.issue_for(Current.user)).deliver_later
   end
 
   # Return the user to the page they triggered the action from. Mutations
