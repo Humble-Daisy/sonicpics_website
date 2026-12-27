@@ -25,6 +25,7 @@ Opt-in, client-side draft recovery for long forms. As the user types, an encrypt
 - **Form must have an `id`** — `form_with` does not auto-id the form element; the default draft key falls back to `action:method`. Assign an explicit `id:` so drafts are keyed consistently.
 - Repeated identical forms on one page must set `data-form-draft-key-value` (e.g., `dom_id(record, :draft)`) to avoid collisions.
 - Exclude any field with `data-form-draft-ignore`. Passwords are always excluded, regardless.
+- On a form that starts empty and has choices to make, such as a role, mark every field that holds what someone writes with `data-form-draft-content`. A draft is then kept only while one of them has something in it. While an earlier draft is still on offer, a form with nothing written leaves it alone. Mark all of them: words in a field without the mark don't count, and are not kept on their own. Without any mark, every change to the form keeps a draft.
 - Override expiry per form: `data-form-draft-expires-in-hours-value="24"` (hours, default 48).
 
 ## What NOT to attach it to
