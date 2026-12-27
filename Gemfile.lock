@@ -443,7 +443,7 @@ GEM
     net-ssh (8.3.0)
       logger
       openssl (>= 3.2.0)
-    nio4r (2.7.5)
+    nio4r (2.8.1)
     nokogiri (1.19.8)
       mini_portile2 (~> 2.8.2)
       racc (~> 1.4)
@@ -578,7 +578,7 @@ GEM
     reline (0.8.0)
       io-console (~> 0.9)
     resolv (0.8.3)
-    rexml (3.5.2)
+    rexml (3.5.3)
     rouge (4.7.0)
     rspec-core (3.13.7)
       rspec-support (~> 3.13.0)
@@ -978,7 +978,7 @@ CHECKSUMS
   net-sftp (4.2.1) sha256=6336d9ab10420b231cd698c7bc968173630a36982aef1fb11715952874e8b0b2
   net-smtp (0.5.2) sha256=35103cc04d6b2d94632f9928ede07483c24b70b9c0db1f231fea43909b678f3c
   net-ssh (8.3.0) sha256=f7cad4db2219cac8c45a5125193b00a9ecc01202b434b646079661f30a438617
-  nio4r (2.7.5) sha256=6c90168e48fb5f8e768419c93abb94ba2b892a1d0602cb06eef16d8b7df1dca1
+  nio4r (2.8.1) sha256=7ca970108771a5e390395774201714678765f8f7d887dfdc460c517cad465709
   nokogiri (1.19.8) sha256=b0ad8493e2cadfa57aa0491661e163290e1620666d696b3ef046e1cf8e9c3f00
   nokogiri (1.19.8-aarch64-linux-gnu) sha256=c301c4dc485e4d58d4218dc96aa56f2188f991e93664075a4e00d9746f4a20f1
   nokogiri (1.19.8-aarch64-linux-musl) sha256=b3adee0e42c494872e50f0ad77182a6b158c6ca40c426d7921e997319f54a51c
@@ -1043,7 +1043,7 @@ CHECKSUMS
   release_flow (0.3.0) sha256=801aa72eeef3b75cc488bae051610c5b3d9e44c089af69a16b9273885a122711
   reline (0.8.0) sha256=20788797551cb692dfb7a6b7e2b7e4de8560f31ba96c13582b359c5851f59837
   resolv (0.8.3) sha256=a84f78d553d82d89c83827cb55ca86cc33c6d0ef9d5473f7d8e01deecbb11795
-  rexml (3.5.2) sha256=29fd9a1f0562a45eb9c4244d814731bac8371e587d22bf4a10ba472222640d0a
+  rexml (3.5.3) sha256=ba00c7031849b0b8a9f5d950da713c806fef2aee7e74e8f44f1320d9b261d510
   rouge (4.7.0) sha256=dba5896715c0325c362e895460a6d350803dbf6427454f49a47500f3193ea739
   rspec-core (3.13.7) sha256=c64ff16d9788119805cbc6a3f4b6d87cc22417c2d25976a3330de136896b5469
   rspec-expectations (3.13.6) sha256=bf538ca6d367ff5b0d85a87fdb5c0c6038f2cd1308a0eeba07476caa02d22f35
