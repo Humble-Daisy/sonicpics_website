@@ -48,6 +48,21 @@ export function serializeForm(form) {
   return data
 }
 
+// Whether every field marked data-form-draft-content is blank, so a draft would recover nothing.
+export function nothingWritten(form, data) {
+  const fields = Array.from(form.querySelectorAll("[name][data-form-draft-content]"))
+  return fields.length > 0 &&
+    fields.every((field) => [data[field.name] ?? ""].flat().every((value) => blank(field, value)))
+}
+
+// Only an editor holds HTML: its empty paragraph is blank, and a picture or a file in it is not.
+function blank(field, value) {
+  if (field.matches("input, textarea")) return value.trim() === ""
+
+  const { body } = new DOMParser().parseFromString(value, "text/html")
+  return body.textContent.trim() === "" && !body.querySelector("action-text-attachment, img, hr")
+}
+
 export function validDraftShape(draft) {
   if (typeof draft !== "object" || draft === null) return false
   if (typeof draft.savedAt !== "number") return false
@@ -303,7 +318,13 @@ export default class extends Controller {
     const dropped = this.draftsDropped
     const key = await resolveKey(this.scopeDigest)
     if (!key || this.disarmed) return
-    const payload = JSON.stringify({ savedAt: Date.now(), data: serializeForm(this.element) })
+    const data = serializeForm(this.element)
+    if (nothingWritten(this.element, data)) {
+      // The words of a draft still on offer are not in this form yet, so it stays.
+      if (!this.offering) this.safely(() => localStorage.removeItem(this.storageKey))
+      return
+    }
+    const payload = JSON.stringify({ savedAt: Date.now(), data })
     const blob = await this.encrypt(key, payload)
     if (!blob || dropped !== this.draftsDropped) return
     this.writeWithQuotaRetry(blob)
@@ -384,7 +405,7 @@ export default class extends Controller {
     if (!this.enabled) return
     if (this.consumeSuppressMarker()) return
     const draft = await this.readDraft()
-    if (!draft || this.disarmed) {
+    if (!draft || this.disarmed || nothingWritten(this.element, draft.data)) {
       this.hideNotice()
       return
     }
@@ -418,6 +439,10 @@ export default class extends Controller {
   }
 
   // ---------- notice / announcements / focus ----------
+
+  get offering() {
+    return this.hasNoticeTarget && !this.noticeTarget.hidden
+  }
 
   hideNotice() {
     if (this.hasNoticeTarget) this.noticeTarget.hidden = true

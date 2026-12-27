@@ -49,6 +49,11 @@ gem "noticed", "~> 3.3"
 # dev/test-only — so we declare it explicitly for production.
 gem "addressable", "~> 2.10"
 
+# `ui :markdown` and the colors of `ui :code_block`. markdowndocs brings them too,
+# but a fork may drop it, and both components fall back to plain text without a word.
+gem "commonmarker", "~> 3.0"
+gem "rouge", "~> 4.0"
+
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem "tzinfo-data", platforms: %i[ windows jruby ]
 
@@ -162,7 +167,7 @@ group :development do
   # moment the branch moves). Dev-only, so no production/runtime impact.
   # Setup: run `rails g modelrails_ui:agent_rules` to scaffold your local agent rules
   # (.modelrails_ui/ + a CLAUDE.md import — kept local, like CLAUDE.md itself).
-  gem "modelrails_ui", git: "https://github.com/dschmura/modelrails_ui.git", tag: "v0.28.1"
+  gem "modelrails_ui", git: "https://github.com/dschmura/modelrails_ui.git", tag: "v0.29.1"
 
   # Living documentation / component explorer for the vendored UI::* components
   # (scaffolded by `rails g modelrails_ui:lookbook`). Mounted at /lookbook in
