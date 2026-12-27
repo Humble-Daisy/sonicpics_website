@@ -51,6 +51,7 @@ module Reauthenticatable
   # bare `get?` check would send HEAD down the mutation branch instead
   # (Brakeman: VerbConfusion).
   def store_reauthentication_return_to
+    session[:repeat_after_reauthentication] = !(request.get? || request.head?)
     session[:return_to_after_reauthentication] = if request.get? || request.head?
       request.fullpath
     else
@@ -61,6 +62,13 @@ module Reauthenticatable
       end
       referer_path.presence || edit_settings_profile_path
     end
+  end
+
+  # A stopped press isn't replayed, so say to make it again. Opening a page needs no such word.
+  def ask_for_the_press_again
+    return unless session.delete(:repeat_after_reauthentication)
+
+    flash[:notice] = t("settings.reauthentications.create.confirmed")
   end
 
   def reauthentication_return_to
