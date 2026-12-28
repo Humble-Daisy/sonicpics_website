@@ -111,10 +111,10 @@ module UI
     # ancestor. Nav renders only when count > 1.
     class LightboxComponent < ApplicationComponent
       NAV_CLS = "absolute top-1/2 -translate-y-1/2 inline-flex size-11 items-center justify-center " \
-                "rounded-full bg-surface-overlay border border-border shadow-sm focus-ring"
+                "rounded-full bg-surface-overlay text-text-body border border-border shadow-sm focus-ring"
       BAR_CLS = "mt-1 flex items-center justify-between gap-4 rounded-b-md bg-surface-overlay px-3 py-2"
       CLOSE_CLS = "absolute -top-2 -right-2 inline-flex size-11 items-center justify-center " \
-                  "rounded-full bg-surface-overlay border border-border shadow-sm focus-ring"
+                  "rounded-full bg-surface-overlay text-text-body border border-border shadow-sm focus-ring"
 
       # caption: true gives a single image a caption bar; several always have one.
       def initialize(count:, label: nil, caption: false)

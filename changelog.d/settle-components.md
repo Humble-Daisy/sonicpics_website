@@ -5,4 +5,5 @@
 
 ### Fixed
 
+- The close button in a gallery's lightbox shows its icon in dark mode.
 - `picture` falls back to lazy loading when it is given a loading value browsers don't know.
