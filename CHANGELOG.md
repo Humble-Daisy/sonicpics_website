@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.28
+
+### Fixed
+
+- Four buttons that looked like plain text now look like buttons: "Back to the home page" after blocking an invitation and on a link that was already used, "Allow again" in your blocked senders, and "Sign out" in the client area.
+
 ## v2026.12.27-3
 
 ### Fixed
