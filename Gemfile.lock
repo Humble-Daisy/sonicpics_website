@@ -223,7 +223,7 @@ GEM
       bigdecimal
       rexml
     crass (1.0.10)
-    css_parser (3.6.0)
+    css_parser (3.7.0)
       addressable
       base64
       ssrf_filter (~> 1.5)
@@ -886,7 +886,7 @@ CHECKSUMS
   cose (1.4.0) sha256=2c8d66c31ab5a2d194b04edb91b38b281ad6a2e501f7850b9e5aaecc2cb82f42
   crack (1.0.1) sha256=ff4a10390cd31d66440b7524eb1841874db86201d5b70032028553130b6d4c7e
   crass (1.0.10) sha256=2265b74cc2ed5ebce23a0253fc51041ed37049bd48ad9669d330fd1b036306f1
-  css_parser (3.6.0) sha256=df31b784984bd4bf0b7a699464ff20afef34484381e2399981c3fbc0ed7971f6
+  css_parser (3.7.0) sha256=cad325c57df602cd97b9973abd5a16fe99dda087c46e44aabc9a551d2de3df3f
   cuprite (1.0) sha256=f885cd18364a120374766da4a5fa19b33aaddd520728c1b907e9c8d4f0e7224d
   date (3.7.1) sha256=43ee12d968755d823e88b146f226e4d82895988d213aeb3bba7b2583b5e9ded7
   debug (1.12.0) sha256=5d59f4a5469958b112acf597219fad6ea9cf9283ed478723bd481369c8ee90ca
