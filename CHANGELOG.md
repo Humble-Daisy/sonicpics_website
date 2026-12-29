@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.29-3
+
+### Fixed
+
+- A fork's test suite no longer fails on the sample-fork specs, which only the template can run, or when the fork adds a file attachment of its own.
+
 ## v2026.12.29-2
 
 ### Fixed
