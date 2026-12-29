@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.29-4
+
+### Fixed
+
+- A section that loads after the page (`UI::DeferredComponent`) no longer stays blank when the app answers with the page itself before the section's script has started. It says it couldn't load and offers "Try again".
+
 ## v2026.12.29-3
 
 ### Fixed
