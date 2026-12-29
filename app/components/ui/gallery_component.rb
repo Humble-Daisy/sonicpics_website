@@ -125,7 +125,7 @@ module UI
 
       def call
         content_tag(:dialog, class: GalleryComponent::DIALOG_CLS,
-          "aria-label": @label,
+          "aria-label": @label.presence || t("ui.gallery.lightbox", default: "Enlarged image"),
           data: { modal_target: "dialog",
                   action: "keydown.left->gallery#prev keydown.right->gallery#next" }) do
           content_tag(:div, class: GalleryComponent::PANEL_CLS, data: { modal_target: "panel" }) do

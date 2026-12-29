@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.29
+
+### Fixed
+
+- Screen readers announce a gallery's lightbox as "Enlarged image" when it opens. This comes with modelrails_ui v0.29.3.
+
 ## v2026.12.28-2
 
 ### Security
