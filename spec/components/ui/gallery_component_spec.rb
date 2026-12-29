@@ -18,4 +18,10 @@ RSpec.describe UI::GalleryComponent, type: :component do
     expect(page).to have_no_button("Next image", visible: :all)
     expect(page).to have_no_button("Previous image", visible: :all)
   end
+
+  it "names the lightbox for screen readers" do
+    render_inline(described_class.new) { |gallery| gallery.with_image(src: "/small.jpg", alt: "Forest") }
+
+    expect(page).to have_css("dialog[aria-label='Enlarged image']", visible: :all)
+  end
 end
