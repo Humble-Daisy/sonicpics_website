@@ -34,7 +34,7 @@ RSpec.describe ForkShapedSpecs do
     end
   end
 
-  it "makes a fork of the committed tree the way the quickstart does" do
+  it "makes a fork of the committed tree the way the quickstart does", :template_only do
     Dir.mktmpdir do |dir|
       output = StringIO.new
       fork = described_class.new(root: Rails.root.to_s, output:).make_fork(dir)
@@ -46,7 +46,7 @@ RSpec.describe ForkShapedSpecs do
     end
   end
 
-  it "shares gems installed under vendor/bundle without leaving bin/fork an unclean tree" do
+  it "shares gems installed under vendor/bundle without leaving bin/fork an unclean tree", :template_only do
     Dir.mktmpdir do |dir|
       output = StringIO.new
       root = File.join(dir, "root")
