@@ -71,6 +71,14 @@ RSpec.describe Workspace do
       expect(workspace.storage_room_for?(1)).to be(false)
     end
 
+    it "has no room when the whole app is full, though the workspace isn't" do
+      workspace = create(:workspace)
+      stored_file_of(create(:workspace), { file: 60 })
+      allow(StoredFiles.config).to receive(:app_storage).and_return(60)
+
+      expect(workspace.storage_room_for?(1)).to be(false)
+    end
+
     it "has room for anything when no limit is set" do
       workspace = create(:workspace)
       limit_storage(nil)

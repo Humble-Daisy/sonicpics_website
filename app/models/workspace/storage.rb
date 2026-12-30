@@ -13,7 +13,9 @@ class Workspace < ApplicationRecord
       ActiveStorage::Blob.where(id: kept.select(:blob_id)).sum(:byte_size)
     end
 
-    def storage_room_for?(bytes) = storage_limit.nil? || storage_used + bytes <= storage_limit
+    def storage_room_for?(bytes)
+      (storage_limit.nil? || storage_used + bytes <= storage_limit) && StoredFiles.app_room_for?(bytes)
+    end
 
     def check_storage_room!(bytes)
       raise Full, "workspace #{id} has no room for #{bytes} bytes" unless storage_room_for?(bytes)
