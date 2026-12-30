@@ -4,14 +4,8 @@ RSpec.describe "Saving a document that copies files from another", type: :reques
   include ActiveJob::TestHelper
   include StoredFileFixtures
 
-  def writing_project = create(:project).tap { |project| sign_in(project.created_by) }
-
   def ready_elsewhere(project, **attributes)
     ready_stored_file(uploader: project.created_by, workspace: project.workspace, holder: create(:resource, project:).resourceable, **attributes)
-  end
-
-  def leave_room_for(workspace, bytes)
-    allow(StoredFiles.config).to receive(:workspace_storage).and_return(workspace.storage_used + bytes)
   end
 
   def save_naming(project, *stored_files, words: "")

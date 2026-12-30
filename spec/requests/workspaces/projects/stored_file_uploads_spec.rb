@@ -797,10 +797,6 @@ RSpec.describe "Project stored file uploads", type: :request do
   end
 
   describe "when the workspace has little room left" do
-    def leave_room_for(workspace, bytes)
-      allow(StoredFiles.config).to receive(:workspace_storage).and_return(workspace.storage_used + bytes)
-    end
-
     it "refuses a file that doesn't fit, saying so and creating nothing" do
       user, project = project_with(role: "editor")
       leave_room_for(project.workspace, 10)
