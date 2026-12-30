@@ -17,5 +17,12 @@
   <% if state %>
     <p class="text-sm font-medium text-text-body"><%= warnings.fetch(state) %></p>
   <% end %>
-  <p class="text-sm text-text-muted"><%= t("workspaces.settings.edit.storage.description") %></p>
+  <p class="text-sm text-text-muted">
+    <%= t("workspaces.settings.edit.storage.description") %>
+    <% if (days = DeletedRetention.days) %>
+      <%= t("workspaces.settings.edit.storage.deleted_frees", count: days) %>
+    <% else %>
+      <%= t("workspaces.settings.edit.storage.deleted_kept") %>
+    <% end %>
+  </p>
 </section>
