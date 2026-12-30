@@ -11,6 +11,7 @@ class Workspace < ApplicationRecord
   include Admission
   include HoldsFiles
   include FileLimits
+  include Storage
 
   # Defense in depth behind WorkspacePolicy — covers console/direct-call paths the policy never sees.
   HomeWorkspaceProtectedError = Class.new(StandardError)

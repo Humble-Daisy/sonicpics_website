@@ -38,6 +38,12 @@ Configure capacity limits:
 
 These limits are enforced when creating new memberships or projects. The validation runs inside a database lock to prevent race conditions.
 
+### Storage
+
+The **Storage** section shows how much of the workspace's space its files use. When it is full, new files are refused, and everything already there still works. Owners are told when it is nearly full.
+
+Each file keeps its original as well as the copy people see, and both count. To free space, remove files you no longer need from their documents. Do that before you delete a project or document, because deleting it doesn't free the space its files use.
+
 ### File limits
 
 On the same settings page, the **File limits** section lets an Owner or Admin turn a file type off, such as images, PDFs or captions, or lower the largest file size (in MB) the workspace accepts. Each size field shows the app's own limit under it ("up to 50 MB"); leave a field empty to use that limit, and a value above it is refused. Under **Embeds** you can stop pasted YouTube, Vimeo and SoundCloud links from becoming players. These limits cover files in documents and rich text, not logos or avatars.
