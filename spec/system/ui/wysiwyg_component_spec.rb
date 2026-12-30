@@ -18,4 +18,12 @@ RSpec.describe "Wysiwyg component", type: :system do
     expect(page).to have_css("lexxy-editor", text: "Hi")
     expect(editor_value).to include("Hi", "<strong>rich text</strong>")
   end
+
+  it "with Lexxy is drawn in its own styles, and passes AAA in both themes" do
+    visit "/rails/view_components/ui/wysiwyg_component/lexxy"
+
+    expect(page).to have_css("lexxy-toolbar button[name='bold']")
+    expect(page.evaluate_script("getComputedStyle(document.querySelector('lexxy-toolbar')).display")).to eq("flex")
+    expect_aaa_in_both_themes(include: [ "body" ])
+  end
 end
