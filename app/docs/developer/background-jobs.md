@@ -98,7 +98,7 @@ Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Qu
 | `database_backup` | Daily at 2am (`BACKUP_SCHEDULE`) | `default` | Backs up the app database and uploaded files once a destination is set; see [Backups](/docs/developer/backups) |
 | `clear_solid_queue_finished_jobs` | Every hour at :12 | `low` | Cleans up completed/failed jobs from Solid Queue's own tables in batches with 0.3s sleep between |
 | `workspace_invitation_expiring_sweep` | Every 6 hours | `default` | Notifies users whose invitations expire soon (per-day idempotency) |
-| `workspace_capacity_sweep` | Every 12 hours | `default` | Alerts workspace owners approaching member limits |
+| `workspace_capacity_sweep` | Every 12 hours | `default` | Alerts workspace owners approaching their member or storage limit |
 | `access_request_digest` | Daily at 9am (`ACCESS_REQUEST_DIGEST_SCHEDULE`) | `mailers` | Emails a count of access requests nobody has been emailed about; no new requests, no mail |
 | `access_request_sweep` | Daily at 3am | `low` | Deletes access requests older than 180 days, decided or not |
 | `digest_mailer` | Every 15 minutes | `mailers` | Polls the `digest_next_due_at` index to send pending digest emails per each user's cadence |

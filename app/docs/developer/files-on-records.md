@@ -41,6 +41,7 @@ listing.add_to_photos!(upload: io, uploader: user)       # a set
 The model reads the kind from the bytes, seals the upload and starts the job. It does **not** do what the route does first, so do these yourself:
 
 - **The size.** The model stores a file up to the app's largest size for any kind. The job refuses one over its own limit later.
+- **The room.** Ask `workspace.storage_room_for?(io.size)`, which answers for the workspace's limit and the app's. The model stores the file either way.
 - **The budget.** Count requests with `StoredFile::NewFileBudget`, as `ChecksUploads` does.
 - **Whether its kind is on.** Ask `StoredFile::MediaTools.available?` before you take sound or video. A kind that is turned off is refused later, by the job.
 
