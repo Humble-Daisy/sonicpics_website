@@ -13,7 +13,7 @@ module DeletedRetention
     setting = env[SETTING].to_s.strip
     return DEFAULT_DAYS if setting.empty?
 
-    setting.to_i if setting.match?(/\A[1-9]\d*\z/)
+    setting.to_i if setting.match?(/\A[1-9]\d{0,4}\z/)
   end
 
   def cutoff(env = ENV) = days(env)&.days&.ago

@@ -19,7 +19,7 @@ RSpec.describe DeletedRetention do
   end
 
   it "keeps them forever when the setting can't be read, and says so" do
-    [ "30d", "0", "-5", "1.5", "0x10", "30\n7" ].each do |value|
+    [ "30d", "0", "-5", "1.5", "0x10", "30\n7", "9" * 20 ].each do |value|
       expect(days_for(value)).to be_nil, value.inspect
       expect(problem_with(value)).to include("DELETED_RETENTION_DAYS", value.inspect)
     end
