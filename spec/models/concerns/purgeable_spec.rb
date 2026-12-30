@@ -62,6 +62,13 @@ RSpec.describe Purgeable do
     end
   end
 
+  it "keeps the workspace everyone signs up into, even one deleted before it became that" do
+    workspace = deleted(:workspace, 31.days)
+    allow_any_instance_of(Workspace).to receive(:home?).and_return(true)
+
+    expect(workspace.purge!(before: cutoff)).to be(false)
+  end
+
   it "takes a project's documents each in a write of its own, so the first stays gone when the second fails" do
     project = deleted(:project, 31.days)
     first, second = Array.new(2) { create(:resource, project:) }

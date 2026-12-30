@@ -132,7 +132,7 @@ class Workspace < ApplicationRecord
     end
   end
 
-  def purge_held? = suspended?
+  def purge_held? = suspended? || home?
 
   def to_param
     slug
