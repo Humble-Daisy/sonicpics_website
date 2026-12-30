@@ -29,9 +29,13 @@ class Workspace < ApplicationRecord
 
   has_many :memberships, dependent: :destroy
   has_many :users, through: :memberships
-  has_many :roles, dependent: :destroy
   has_many :invitations, as: :invitable, dependent: :destroy
   has_many :projects, dependent: :destroy
+  has_many :embeds, dependent: :destroy
+  # Every file it keeps, not only those it holds itself; posters and captions go with their parent.
+  has_many :kept_files, -> { where(parent_id: nil) }, class_name: "StoredFile", dependent: :destroy
+  # Destroyed in the order declared, and memberships and invitations point at roles.
+  has_many :roles, dependent: :destroy
 
   # :delete_all because ActivityLog#readonly? refuses instance destroy — a reviewed bypass (#921).
   # See /docs/developer/architecture (Activity Tracking).
