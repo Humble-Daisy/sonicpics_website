@@ -16,7 +16,7 @@ RSpec.describe "Storage on the workspace's limits page", type: :system do
     visit_limits_using(2.gigabytes)
 
     expect(page).to have_css("[role=meter][aria-valuetext='2 GB of 10 GB used']")
-    expect(page).to have_text("Deleting a project or document doesn't free space.")
+    expect(page).to have_text(I18n.t("workspaces.settings.edit.storage.description"))
     expect(page).to have_no_text("nearly full")
   end
 

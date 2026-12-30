@@ -346,13 +346,13 @@ RSpec.describe "Sending a stored file's upload", type: :request do
   end
 
   describe "when several files were declared while there was room for one" do
-    def leave_room_for(bytes) = allow(StoredFiles.config).to receive(:workspace_storage).and_return(bytes)
+    def cap_storage_at(bytes) = allow(StoredFiles.config).to receive(:workspace_storage).and_return(bytes)
 
     it "takes the first and refuses the second, storing nothing for it" do
       bytes = fixture_bytes("gps.jpg")
       uploader, workspace = create(:user), create(:workspace)
       first, second = Array.new(2) { waiting_file(uploader:, workspace:) }
-      leave_room_for(bytes.bytesize * 3 / 2)
+      cap_storage_at(bytes.bytesize * 3 / 2)
       sign_in(uploader)
 
       statuses = [ first, second ].map { send_bytes(address_for(it)) }
@@ -365,7 +365,7 @@ RSpec.describe "Sending a stored file's upload", type: :request do
     it "still cleans a file that took the last of the room" do
       bytes = fixture_bytes("gps.jpg")
       stored_file = waiting_file(workspace: create(:workspace))
-      leave_room_for(bytes.bytesize)
+      cap_storage_at(bytes.bytesize)
       sign_in(stored_file.uploader)
 
       send_bytes(address_for(stored_file))
