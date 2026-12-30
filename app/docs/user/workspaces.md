@@ -42,7 +42,7 @@ These limits are enforced when creating new memberships or projects. The validat
 
 The **Storage** section shows how much of the workspace's space its files use. When it is full, new files are refused, and everything already there still works. Owners are told when it is nearly full.
 
-Each file keeps its original as well as the copy people see, and both count. To free space, remove files you no longer need from their documents. A deleted project or document frees its space after 30 days, or the number the page shows. To free it sooner, remove its files before you delete it.
+Each file keeps its original as well as the copy people see, and both count. To free space, remove files you no longer need from their documents. A deleted project or document usually frees its space after 30 days. The page shows the number for your app, or says that deleting frees nothing. To free it sooner, remove its files before you delete it.
 
 ### File limits
 

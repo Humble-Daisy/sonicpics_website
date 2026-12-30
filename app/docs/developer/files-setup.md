@@ -81,7 +81,7 @@ app_storage: <%= 50.gigabytes %>
 
 When there is no room, a new file is refused with a message, and everything already stored keeps working. A full app is also reported to your error tracker once a day, because only you can make room.
 
-- **What a workspace's total counts.** Each file's original and its cleaned copy, posters and captions, and files in deleted projects and documents until they are [removed for good](/docs/developer/architecture#deletion), 30 days later. A file added to the editor but never saved counts until it is swept, 2 days later. A workspace or project logo's original counts too. The smaller sizes made of pictures don't, and neither do people's avatars.
+- **What a workspace's total counts.** Each file's original and its cleaned copy, posters and captions, and files in deleted projects and documents until they are [removed for good](/docs/developer/architecture#deletion), 30 days later by default. A file added to the editor but never saved counts until it is swept, 2 days later. A workspace or project logo's original counts too. The smaller sizes made of pictures don't, and neither do people's avatars.
 - **What the app's total counts.** Everything in Active Storage, so avatars and the smaller sizes too.
 - **What is never refused.** A new avatar or logo, changes to text that add no files, and older files [being moved](/docs/developer/files-upgrading#the-re-homing-job). A pasted video link keeps its title and goes without its picture.
 - **Where people see it.** The workspace's **Limits & Plan** page shows how much is used. Owners are told when it passes 80%.
