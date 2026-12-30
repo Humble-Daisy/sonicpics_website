@@ -55,6 +55,24 @@ module UI
     def danger
     end
 
+    # The dismiss control is a real focusable <button> with an i18n accessible name
+    # ("Dismiss"), the `focus-ring` utility, and a 44px target.
+    def dismissible
+    end
+
+    # @!endgroup
+
+    # @!group Reference
+
+    # ## Don't — a raw-palette / unnamed toast
+    #
+    # A hand-rolled toast with raw palette colors (border-green-500) and a bare
+    # icon-only close button is an unnamed control on an off-system surface. The
+    # component always tints with signal tokens and names its dismiss control.
+    # @label Don't · raw palette + unnamed dismiss
+    def dont_raw_palette
+    end
+
     # @!endgroup
   end
 end

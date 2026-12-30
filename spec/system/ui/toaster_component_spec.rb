@@ -3,7 +3,7 @@
 require "rails_helper"
 
 RSpec.describe "Toaster component", type: :system do
-  %w[default severities with_title danger].each do |scenario|
+  %w[default severities with_title danger dismissible].each do |scenario|
     it "#{scenario} passes AAA in both themes" do
       visit "/rails/view_components/ui/toaster_component/#{scenario}"
       page.execute_script("document.querySelectorAll('[data-toaster-target=toast]').forEach((t) => t.dispatchEvent(new PointerEvent('pointerenter')))")
