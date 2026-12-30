@@ -63,6 +63,27 @@ RSpec.describe Workspace do
       expect([ workspace.storage_room_for?(40), workspace.storage_room_for?(41) ]).to eq([ true, false ])
     end
 
+    it "keeps room for each copy still to be made, until its bytes are stored" do
+      workspace = create(:workspace)
+      source = stored_file_of(workspace, { original: 10, file: 100 })
+      copies = Array.new(2) { create(:stored_file, workspace:, copied_from: source, state: "processing") }
+      limit_storage(140)
+
+      expect([ workspace.storage_room_for?(10), workspace.storage_room_for?(11) ]).to eq([ true, false ])
+
+      copies.each { it.update_columns(state: "failed") }
+      expect(workspace.storage_room_for?(30)).to be(true)
+    end
+
+    it "counts a copy once when its own original is stored" do
+      workspace = create(:workspace)
+      source = stored_file_of(workspace, { original: 10 })
+      stored_file_of(workspace, { original: 10 }, copied_from: source, state: "processing")
+      limit_storage(30)
+
+      expect(workspace.storage_room_for?(10)).to be(true)
+    end
+
     it "has no room for a byte when it is already over" do
       workspace = create(:workspace)
       stored_file_of(workspace, { file: 60 })

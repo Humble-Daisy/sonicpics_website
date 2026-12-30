@@ -49,6 +49,18 @@ RSpec.describe "Saving a document that copies files from another", type: :reques
     expect(document.stored_files).to be_empty
   end
 
+  it "counts copies an earlier save queued, whose bytes aren't stored yet" do
+    project = writing_project
+    source = ready_elsewhere(project)
+    leave_room_for(project.workspace, source.original.byte_size * 3 / 2)
+
+    first, second = Array.new(2) { save_naming(project, source) }
+
+    expect(first.stored_files.count).to eq(1)
+    expect(second.stored_files).to be_empty
+    expect(response.body).to include(full_message)
+  end
+
   it "spends none of the writer's budget of new files on the refused save" do
     project = writing_project
     source = ready_elsewhere(project)

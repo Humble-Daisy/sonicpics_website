@@ -14,11 +14,20 @@ class Workspace < ApplicationRecord
     end
 
     def storage_room_for?(bytes)
-      (storage_limit.nil? || storage_used + bytes <= storage_limit) && StoredFiles.app_room_for?(bytes)
+      needed = bytes + storage_promised
+      (storage_limit.nil? || storage_used + needed <= storage_limit) && StoredFiles.app_room_for?(needed)
     end
 
     def check_storage_room!(bytes)
       raise Full, "workspace #{id} has no room for #{bytes} bytes" unless storage_room_for?(bytes)
+    end
+
+    private
+
+    # A copy is queued before its bytes are stored, so quick saves would otherwise all count the same room.
+    def storage_promised
+      unmade = StoredFile.where(workspace_id: id, state: "processing").where.missing(:original_attachment)
+      StoredFile.where(id: unmade.select(:id)).joins(copied_from: { original_attachment: :blob }).sum("active_storage_blobs.byte_size")
     end
   end
 end
