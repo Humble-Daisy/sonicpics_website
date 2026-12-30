@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # Vendored previews match the gem's taxonomy map; your own need only some unquoted
-# @logical_path. This app has no copy of wysiwyg, so the map omits it.
+# @logical_path.
 RSpec.describe "Lookbook preview logical_path coverage" do
   preview_root = Rails.root.join("spec/components/previews/ui")
 
@@ -20,7 +20,7 @@ RSpec.describe "Lookbook preview logical_path coverage" do
     "file_input" => "Forms & Inputs", "input_otp" => "Forms & Inputs", "combobox" => "Forms & Inputs",
     "date_picker" => "Forms & Inputs", "timepicker" => "Forms & Inputs", "calendar" => "Forms & Inputs",
     "rating_input" => "Forms & Inputs", "floating_label" => "Forms & Inputs", "label" => "Forms & Inputs",
-    "autocomplete" => "Forms & Inputs",
+    "autocomplete" => "Forms & Inputs", "wysiwyg" => "Forms & Inputs",
     "form_field" => "Forms & Inputs", "form_draft" => "Forms & Inputs",
     "fieldset" => "Forms & Inputs",
     "sensitive_input" => "Forms & Inputs",
