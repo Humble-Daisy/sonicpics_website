@@ -795,4 +795,53 @@ RSpec.describe "Project stored file uploads", type: :request do
       expect(image_off[:types]).to match_array(%w[application/pdf] + audio)
     end
   end
+
+  describe "when the workspace has little room left" do
+    def leave_room_for(workspace, bytes)
+      allow(StoredFiles.config).to receive(:workspace_storage).and_return(workspace.storage_used + bytes)
+    end
+
+    it "refuses a file that doesn't fit, saying so and creating nothing" do
+      user, project = project_with(role: "editor")
+      leave_room_for(project.workspace, 10)
+      sign_in(user)
+
+      expect_no_blob_or_stored_file_created { upload(project, byte_size: 11) }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.storage_full"))
+    end
+
+    it "takes a file that just fits" do
+      user, project = project_with(role: "editor")
+      leave_room_for(project.workspace, 11)
+      sign_in(user)
+
+      upload(project, byte_size: 11)
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "takes a file again once another is released" do
+      user, project = project_with(role: "editor")
+      kept = create(:stored_file, workspace: project.workspace).seal_upload!(StringIO.new("photo bytes"))
+      leave_room_for(project.workspace, 0)
+      kept.release!
+      sign_in(user)
+
+      upload(project, byte_size: 11)
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "says a file is too large for its type before saying there is no room" do
+      user, project = project_with(role: "editor")
+      leave_room_for(project.workspace, 0)
+      sign_in(user)
+
+      upload(project, byte_size: StoredFiles.config.image[:size] + 1)
+
+      expect(response.parsed_body["error"]).to include("smaller than")
+    end
+  end
 end

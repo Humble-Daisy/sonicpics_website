@@ -3,6 +3,8 @@ class Workspace < ApplicationRecord
   module Storage
     extend ActiveSupport::Concern
 
+    class Full < StandardError; end
+
     # Nil for no limit. A fork that sells storage by plan overrides this.
     def storage_limit = StoredFiles.config.workspace_storage
 
@@ -12,5 +14,9 @@ class Workspace < ApplicationRecord
     end
 
     def storage_room_for?(bytes) = storage_limit.nil? || storage_used + bytes <= storage_limit
+
+    def check_storage_room!(bytes)
+      raise Full, "workspace #{id} has no room for #{bytes} bytes" unless storage_room_for?(bytes)
+    end
   end
 end

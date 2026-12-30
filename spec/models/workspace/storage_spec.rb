@@ -78,4 +78,14 @@ RSpec.describe Workspace do
       expect(workspace.storage_room_for?(1.petabyte)).to be(true)
     end
   end
+
+  describe "#check_storage_room!" do
+    it "raises only when the bytes don't fit" do
+      workspace = create(:workspace)
+      limit_storage(10)
+
+      expect { workspace.check_storage_room!(10) }.not_to raise_error
+      expect { workspace.check_storage_room!(11) }.to raise_error(Workspace::Storage::Full)
+    end
+  end
 end
