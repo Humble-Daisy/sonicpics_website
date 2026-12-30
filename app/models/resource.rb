@@ -19,6 +19,12 @@ class Resource < ApplicationRecord
   scope :positioned, -> { order(position: :asc) }
   scope :published, -> { where(status: "published") }
 
+  def undiscard!
+    raise ParentDiscarded, "bring back project #{project_id} first" if project.discarded?
+
+    super
+  end
+
   def purge_held? = project.purge_held?
 
   private

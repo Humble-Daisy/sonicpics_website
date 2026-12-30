@@ -92,13 +92,19 @@ class Project < ApplicationRecord
     end
   end
 
-  def discard!
+  def discard!(at: Time.current)
     transaction do
       lock!
       next if discarded?
       raise Suspendable::SuspendedError if workspace.suspended?
       super
     end
+  end
+
+  def undiscard!
+    raise ParentDiscarded, "bring back workspace #{workspace_id} first" if workspace.discarded?
+
+    super
   end
 
   def purge_held? = workspace.suspended?

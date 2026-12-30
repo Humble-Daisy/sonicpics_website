@@ -110,7 +110,7 @@ class Workspace < ApplicationRecord
     end
   end
 
-  def discard!
+  def discard!(at: Time.current)
     transaction do
       lock!
       next if discarded?
@@ -118,8 +118,17 @@ class Workspace < ApplicationRecord
       raise Suspendable::SuspendedError if suspended?
       # In-transaction cascade: all or nothing, and it holds the one writer against create_project.
       # Revisit past ~100 max_projects; see /docs/developer/architecture (Concurrency).
-      projects.kept.find_each(&:discard!)
+      projects.kept.find_each { it.discard!(at:) }
       super
+    end
+  end
+
+  # With the projects deleted along with it, known by their time; one deleted earlier stays deleted.
+  def undiscard!
+    transaction do
+      together = projects.where(discarded_at:).where.not(discarded_at: nil).to_a
+      super
+      projects.where(id: together).find_each(&:undiscard!)
     end
   end
 
