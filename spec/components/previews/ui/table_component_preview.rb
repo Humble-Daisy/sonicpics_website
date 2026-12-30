@@ -29,8 +29,40 @@ module UI
   class TableComponentPreview < ViewComponent::Preview
     include UIHelper
 
+    # @!group Examples
+
     # The plain card: a visually hidden caption, a header row and a body.
     def default
     end
+
+    # Toolbar and footer are the card's own bands — the toolbar inside the top
+    # border, the footer below the table — so the table's context and its pager
+    # sit inside the card instead of floating above and below it.
+    def with_toolbar_and_footer
+    end
+
+    # `scroll: :horizontal` scrolls the COLUMNS only. The toolbar's controls and
+    # the footer's pager stay put, which is the whole point: wrapping the entire
+    # component in a scroll region carries them off-screen at phone width.
+    # Narrow the preview pane to see it.
+    # @label Scrolling · wide table
+    def scrolling
+    end
+
+    # @!endgroup
+
+    # @!group Reference
+
+    # ## Don't — a table with no caption
+    #
+    # A table with no accessible name leaves a screen-reader user with a grid of
+    # values and no statement of what they are. This component refuses to render
+    # without one, so the failure is a loud `ArgumentError` at development time
+    # rather than a silent gap in production. Shown here as the correct form.
+    # @label Don't · nameless table
+    def dont_nameless
+    end
+
+    # @!endgroup
   end
 end
