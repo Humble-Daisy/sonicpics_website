@@ -150,6 +150,7 @@ en:
         words_connector: ", "
         two_words_connector: " or "
         last_word_connector: " or "
+      storage_full: "%{name} couldn't be added because this %{workspace} has no room for it. Remove files it no longer needs, or ask an admin."
       upload_failed: "%{name} couldn't be added. Try again, or add a smaller file of a supported type."
     captions:
       create:
