@@ -170,4 +170,25 @@ RSpec.describe "Uploading a video's poster", type: :request do
     expect(Rails.cache).to have_received(:increment).with(StoredFile::NewFileBudget.key_for(video.uploader), 1, anything)
     expect(posters_of(video)).to be_empty
   end
+
+  it "refuses a poster the workspace has no room for, keeping nothing" do
+    video = ready_video
+    sign_in(video.uploader)
+    allow(StoredFiles.config).to receive(:workspace_storage).and_return(1)
+
+    post poster_path_for(video), params: { file: upload(fixture_bytes("gps.jpg"), "image/jpeg") }, headers: back_to(video)
+
+    expect(flash[:alert]).to eq(I18n.t("stored_files.storage_full"))
+    expect(posters_of(video)).to be_empty
+  end
+
+  it "takes a poster for a video in no workspace, which has no limit" do
+    video = ready_video(workspace: nil)
+    sign_in(video.uploader)
+    allow(StoredFiles.config).to receive(:workspace_storage).and_return(1)
+
+    post poster_path_for(video), params: { file: upload(fixture_bytes("gps.jpg"), "image/jpeg") }, headers: back_to(video)
+
+    expect(posters_of(video).count).to eq(1)
+  end
 end
