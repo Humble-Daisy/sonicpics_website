@@ -22,6 +22,10 @@ module UI
   class WysiwygComponentPreview < ViewComponent::Preview
     include UIHelper
 
+    # The default Trix editor with the accessible formatting toolbar.
+    def default
+    end
+
     # The same field with Lexxy. It needs the `lexxy` gem.
     def lexxy
     end
