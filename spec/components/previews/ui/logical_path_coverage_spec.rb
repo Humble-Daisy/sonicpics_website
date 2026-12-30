@@ -3,7 +3,7 @@
 require "rails_helper"
 
 # Vendored previews match the gem's taxonomy map; your own need only some unquoted
-# @logical_path. toaster/wysiwyg are superseded here, so the map omits them.
+# @logical_path. This app has no copy of wysiwyg, so the map omits it.
 RSpec.describe "Lookbook preview logical_path coverage" do
   preview_root = Rails.root.join("spec/components/previews/ui")
 
@@ -42,6 +42,7 @@ RSpec.describe "Lookbook preview logical_path coverage" do
     "progress" => "Feedback & Status", "spinner" => "Feedback & Status", "skeleton" => "Feedback & Status",
     "indicator" => "Feedback & Status", "stepper" => "Feedback & Status",
     "toast_trigger" => "Feedback & Status",
+    "toaster" => "Feedback & Status",
     "empty_state" => "Feedback & Status",
     "meter" => "Feedback & Status",
     "deferred" => "Feedback & Status",
