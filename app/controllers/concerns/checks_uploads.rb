@@ -20,7 +20,8 @@ module ChecksUploads
     max = limits.values.min
     return t("direct_uploads.too_large", max: ActiveSupport::NumberHelper.number_to_human_size(max)) if size > max
 
-    t("stored_files.storage_full") if workspace && !workspace.storage_room_for?(size)
+    room = workspace ? workspace.storage_room_for?(size) : StoredFiles.app_room_for?(size)
+    t("stored_files.storage_full") unless room
   end
 
   def svg_limit(holder, workspace)
