@@ -102,6 +102,7 @@ Mix in the same concerns the built-in models use, only as needed:
 | Concern | Gives you | Requirement |
 |---|---|---|
 | `Discardable` | Soft delete (`discard!`, `.kept` scope) | — |
+| `Purgeable` | Lets the daily job destroy a deleted record for good; see [Deletion](/docs/developer/architecture#deletion) | `purge_held?` |
 | `Trackable` | Activity-log entries when the record changes | — |
 | `Broadcastable` | Turbo Stream broadcasts on change | define a private `broadcast_target` (e.g. `workspace` or the parent record) |
 

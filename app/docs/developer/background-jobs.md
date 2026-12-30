@@ -91,7 +91,7 @@ rescue_from(ActiveJob::DeserializationError) { |error| raise error }
 
 ## Recurring jobs
 
-Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Queue's scheduler. The template ships fifteen:
+Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Queue's scheduler. The template ships sixteen:
 
 | Job | Cadence | Queue | What it does |
 |---|---|---|---|
@@ -107,6 +107,7 @@ Recurring jobs are declared in `config/recurring.yml` and dispatched by Solid Qu
 | `expired_sessions_sweep` | Daily at 4am | `low` | Batched delete of sessions past the idle/absolute timeouts (expiry is already enforced at read time) |
 | `webauthn_challenges_sweep` | Daily at 4:30am | `low` | Deletes WebAuthn challenge rows past a 1-day grace, consumed or not |
 | `stored_files_rehoming` | Daily at 1am | `low` | Moves files that documents, and a fork's own rich text models, embedded before stored files onto stored files, and retries the ones that failed; see [Stored Files](/docs/developer/files-upgrading#the-re-homing-job) |
+| `purge_deleted_records` | Daily at 6am | `low` | Destroys documents, projects and workspaces deleted more than 30 days ago, with their files; see [Deletion](/docs/developer/architecture#deletion) |
 | `unattached_blobs_sweep` | Daily at 5am | `low` | Purges blobs that were never attached, such as those a crashed run left, after a 2-day grace |
 | `stored_files_sweep` | Every hour at :42 | `low` | Destroys uploads nobody saved, queues a file again when its job never started, marks other files a crash left `processing` as failed, and purges uploads left on files that are ready or were refused; see [Stored files](/docs/developer/files-processing#sweeping) |
 | `activity_log_retention_sweep` | Weekly, Sunday 3:30am | `low` | Bounds the activity trail at the job's `RETENTION_WINDOW`, minus the security retention floor |
