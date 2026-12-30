@@ -808,7 +808,7 @@ RSpec.describe "Project stored file uploads", type: :request do
 
       expect_no_blob_or_stored_file_created { upload(project, byte_size: 11) }
 
-      expect(response).to have_http_status(:unprocessable_content)
+      expect(response).to have_http_status(:insufficient_storage)
       expect(response.parsed_body["error"]).to eq(I18n.t("stored_files.storage_full"))
     end
 

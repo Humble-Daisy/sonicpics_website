@@ -32,7 +32,7 @@ class RichTextUploadsController < DirectUploadsController
 
     super
   rescue Workspace::Storage::Full
-    render json: { error: t("stored_files.storage_full") }, status: :unprocessable_content
+    render json: { error: t("stored_files.storage_full") }, status: :insufficient_storage
   rescue ActiveRecord::RecordInvalid => error
     raise unless error.record.is_a?(StoredFile) && error.record.waiting_refused?
 
