@@ -69,4 +69,13 @@ RSpec.describe "Wysiwyg component", type: :system do
     expect(find("trix-editor ul").style("list-style-type")).to eq("list-style-type" => "disc")
     expect_aaa_in_both_themes(include: [ "body" ])
   end
+
+  it "with Trix starts with the text it is given, and can go without its toolbar" do
+    expect(open_with_trix("with_value")).to have_css("strong", text: "rich text")
+    expect_aaa_in_both_themes(include: [ "body" ])
+
+    open_with_trix("without_toolbar")
+    expect(page).to have_no_button
+    expect_aaa_in_both_themes(include: [ "body" ])
+  end
 end

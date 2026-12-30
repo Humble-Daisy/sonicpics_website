@@ -26,6 +26,14 @@ module UI
     def default
     end
 
+    # Pre-filled with initial HTML content via `value:`.
+    def with_value
+    end
+
+    # Toolbar suppressed (`toolbar: false`) — a bare, still-labelled editor region.
+    def without_toolbar
+    end
+
     # The same field with Lexxy. It needs the `lexxy` gem.
     def lexxy
     end
