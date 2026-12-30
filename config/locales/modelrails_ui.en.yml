@@ -69,6 +69,9 @@ en:
       label: "Choose date"
       placeholder: "Pick a date"
       hint: "Date format: %{pattern}"
+      open_calendar: "Open calendar for %{name}"
+      invalid: "Enter a date as %{pattern}."
+      out_of_range: "That date is outside the allowed range."
     deferred:
       loading: "Loading…"
       failed: "This section couldn't load."
