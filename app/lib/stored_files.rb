@@ -23,17 +23,20 @@ module StoredFiles
   # Counts every file the app keeps, so avatars and sized copies too.
   def app_room_for?(bytes)
     limit = config.app_storage
-    return true if limit.nil? || ActiveStorage::Blob.sum(:byte_size) + bytes <= limit
+    return true if limit.nil?
 
-    report_app_full(limit)
+    used = ActiveStorage::Blob.sum(:byte_size)
+    return true if used + bytes <= limit
+
+    report_app_full("no room for #{bytes} bytes: #{used} of app_storage's #{limit} are used")
     false
   end
 
-  # Once a day: everyone's uploads are refused by now, and only the operator can make room.
-  def report_app_full(limit)
+  # Once a day, since only the operator can make room.
+  def report_app_full(message)
     return unless Rails.cache.write("stored_files/app_full_reported", true, unless_exist: true, expires_in: 1.day)
 
-    Rails.error.report(AppStorageFull.new("app_storage is full: #{limit} bytes"), handled: true, severity: :error, source: "stored_files")
+    Rails.error.report(AppStorageFull.new(message), handled: true, severity: :error, source: "stored_files")
   end
 
   # The words an upload route refuses a file type with; "Audio" and "Video" are mass nouns, so they take "is".

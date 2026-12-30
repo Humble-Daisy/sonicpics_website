@@ -55,7 +55,8 @@ RSpec.describe StoredFiles do
       limit_app(1)
 
       3.times { described_class.app_room_for?(2) }
-      expect(Rails.error).to have_received(:report).with(an_instance_of(described_class::AppStorageFull), hash_including(handled: true)).once
+      refusal = an_instance_of(described_class::AppStorageFull).and(have_attributes(message: "no room for 2 bytes: 0 of app_storage's 1 are used"))
+      expect(Rails.error).to have_received(:report).with(refusal, hash_including(handled: true)).once
 
       travel_to(25.hours.from_now) { described_class.app_room_for?(2) }
       expect(Rails.error).to have_received(:report).twice
