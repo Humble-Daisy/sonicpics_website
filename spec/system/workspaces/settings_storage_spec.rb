@@ -17,7 +17,16 @@ RSpec.describe "Storage on the workspace's limits page", type: :system do
 
     expect(page).to have_css("[role=meter][aria-valuetext='2 GB of 10 GB used']")
     expect(page).to have_text(I18n.t("workspaces.settings.edit.storage.description"))
+    expect(page).to have_text(I18n.t("workspaces.settings.edit.storage.deleted_frees", count: 30))
     expect(page).to have_no_text("nearly full")
+  end
+
+  it "says deleting frees nothing in an app that keeps deleted things forever" do
+    allow(DeletedRetention).to receive(:days).and_return(nil)
+
+    visit_limits_using(2.gigabytes)
+
+    expect(page).to have_text(I18n.t("workspaces.settings.edit.storage.deleted_kept"))
   end
 
   it "says in words that storage is nearly full" do

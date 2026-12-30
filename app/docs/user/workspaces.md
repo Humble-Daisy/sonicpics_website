@@ -42,7 +42,7 @@ These limits are enforced when creating new memberships or projects. The validat
 
 The **Storage** section shows how much of the workspace's space its files use. When it is full, new files are refused, and everything already there still works. Owners are told when it is nearly full.
 
-Each file keeps its original as well as the copy people see, and both count. To free space, remove files you no longer need from their documents. Do that before you delete a project or document, because deleting it doesn't free the space its files use.
+Each file keeps its original as well as the copy people see, and both count. To free space, remove files you no longer need from their documents. A deleted project or document frees its space after 30 days, or the number the page shows. To free it sooner, remove its files before you delete it.
 
 ### File limits
 
@@ -223,7 +223,7 @@ Archiving moves a workspace out of your active list without deleting anything �
 **Route:** `DELETE /workspaces/:slug`  
 **Permission:** `manage_workspace` (Owner)
 
-Deleting is permanent and gated behind a **type-the-workspace-name** confirmation ("Delete this workspace for good?" → type the exact name → "Delete forever"). It cascades — every project in the workspace is deleted too. Under the hood this is a soft delete (`Discardable`): the rows are retained but hidden from every user-facing view, so an operator can recover it from the console, but there is no in-app undo.
+Deleting is permanent and gated behind a **type-the-workspace-name** confirmation ("Delete this workspace for good?" → type the exact name → "Delete forever"). It cascades — every project in the workspace is deleted too. There is no undo in the app. For 30 days, unless your app sets another time, the workspace is only hidden, and whoever runs the app can still bring it back. After that it is gone for good, with its files and its activity history. Copies can stay in the app's backups for a while longer.
 
 ### Locked (operator hold)
 
