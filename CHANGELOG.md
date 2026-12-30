@@ -4,6 +4,24 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.30-2
+
+### Fixed
+
+- A confirm dialog opened from a row of buttons shows its whole message. Before, a long one ran off the dialog's edge.
+- Lookbook has a page for `table`, and its notes match what `date_picker`, `gallery`, `form_field` and `number_input` do now. The date picker's messages can be translated.
+
+### Changed
+
+- The workspace members table has the same look and header as the other tables, and a screen reader hears its name.
+- The project members table has the same look and header as the other tables, and a screen reader hears its name.
+- Deleted documents, projects and workspaces are now removed for good after 30 days, with their files. Set `DELETED_RETENTION_DAYS` to another number, or to `never` to keep them. Those deleted before you upgrade get 30 days from the upgrade.
+
+### Added
+
+- Each workspace can store up to 10 GB of files. The limits page shows how much is used, and owners are told at 80%. Change `workspace_storage` in `config/stored_files.yml`, or set `app_storage` to cap the whole app.
+- `ui :wysiwyg` is a rich-text field for forms that take no files. It works with Lexxy, which this app loads, and with Trix. A recording's transcript uses it.
+
 ## v2026.12.30
 
 ### Added
