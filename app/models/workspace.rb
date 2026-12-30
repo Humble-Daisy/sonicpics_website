@@ -1,5 +1,6 @@
 class Workspace < ApplicationRecord
   include Discardable
+  include Purgeable
   include Archivable
   include Suspendable
   include Trackable
@@ -121,6 +122,8 @@ class Workspace < ApplicationRecord
       super
     end
   end
+
+  def purge_held? = suspended?
 
   def to_param
     slug

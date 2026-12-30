@@ -1,5 +1,6 @@
 class Resource < ApplicationRecord
   include Discardable
+  include Purgeable
   include Trackable
   include Broadcastable
 
@@ -17,6 +18,8 @@ class Resource < ApplicationRecord
 
   scope :positioned, -> { order(position: :asc) }
   scope :published, -> { where(status: "published") }
+
+  def purge_held? = project.purge_held?
 
   private
 

@@ -1,5 +1,6 @@
 class Project < ApplicationRecord
   include Discardable
+  include Purgeable
   include Archivable
   include Tenanted
   include Trackable
@@ -98,6 +99,14 @@ class Project < ApplicationRecord
       raise Suspendable::SuspendedError if workspace.suspended?
       super
     end
+  end
+
+  def purge_held? = workspace.suspended?
+
+  # Each document in a write of its own, since one for them all would hold SQLite's only writer.
+  def purge!(before:)
+    resources.find_each { |resource| while_purgeable(before) { resource.destroy! } }
+    super
   end
 
   def tool_enabled?(key)
