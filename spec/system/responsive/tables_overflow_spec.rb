@@ -49,7 +49,9 @@ RSpec.describe "Tables at narrow viewports", type: :system do
       with_viewport(ResponsiveViewport::TABLET) do
         visit workspace_members_path(workspace)
 
-        region = scroll_region(I18n.t("workspaces.members.index.table_label"))
+        name = I18n.t("workspaces.members.index.table_label")
+        expect(page).to have_table(name)
+        region = scroll_region(I18n.t("modelrails_ui.table.scroll_region", name: name))
         expect_horizontally_scrollable(region)
 
         # A real last-column row action exists inside the region (tbody-scoped
