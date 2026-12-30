@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.30
+
+### Added
+
+- `ui :toaster` is a stack of toasts that your own script can add to, with a `toaster:add` event. The app's flashes still use `shared/_toasts`.
+
 ## v2026.12.29-4
 
 ### Fixed
