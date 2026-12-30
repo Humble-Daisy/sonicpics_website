@@ -41,6 +41,20 @@ module UI
     def default
     end
 
+    # The full signal axis stacked: info / success / warning / danger, each on its
+    # tinted surface. The danger toast is the only assertive (role=alert) one.
+    def severities
+    end
+
+    # A toast with an optional bold title above the message body.
+    def with_title
+    end
+
+    # An error toast (severity: :danger) — the only urgent severity, announced
+    # assertively so a failure interrupts.
+    def danger
+    end
+
     # @!endgroup
   end
 end
