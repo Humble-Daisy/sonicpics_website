@@ -53,6 +53,9 @@ module UI
     # the native control alone only shows a count ("3 files").
     def show_selection; end
 
+    # `preview:` shows each chosen image, with a button to remove it. Other files show their name.
+    def with_pictures; end
+
     # @!endgroup
 
     # @!group Reference

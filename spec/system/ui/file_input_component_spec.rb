@@ -51,6 +51,30 @@ RSpec.describe "File input component selection display", type: :system do
     end
   end
 
+  describe "pictures of the chosen files" do
+    it "shows an image and a name, and passes AAA in both themes" do
+      visit "/rails/view_components/ui/file_input_component/with_pictures"
+
+      attach_file "Photos", [ avatar_fixture, Rails.root.join("spec/fixtures/files/stored_files/sample.pdf").to_s ]
+
+      expect(page).to have_css("li", text: "avatar.png")
+      expect(page).to have_css("li", text: "sample.pdf")
+      expect(page).to have_css("li img", count: 1)
+      expect(page.evaluate_async_script("document.querySelector('li img').decode().then(() => arguments[0](true), () => arguments[0](false))")).to be(true)
+      expect_aaa_in_both_themes(include: [ "body" ])
+    end
+
+    it "takes a removed file out of the field" do
+      visit "/rails/view_components/ui/file_input_component/with_pictures"
+      attach_file "Photos", [ avatar_fixture, bmp_fixture ]
+
+      click_button "Remove avatar.png"
+
+      expect(page).to have_no_css("li", text: "avatar.png")
+      expect(page.evaluate_script("[...document.querySelector('input[type=file]').files].map((file) => file.name)")).to eq([ "unfuzzed.bmp" ])
+    end
+  end
+
   describe "selection display (file-input#update)" do
     it "shows one pill per selected file, un-hides the list, and announces the selection" do
       visit preview
