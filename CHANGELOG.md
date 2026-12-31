@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.31
+
+### Added
+
+- The template spec fails on wrong HTML nesting, such as a `<div>` directly inside a `<p>`, which browsers rearrange.
+
 ## v2026.12.30-2
 
 ### Fixed
