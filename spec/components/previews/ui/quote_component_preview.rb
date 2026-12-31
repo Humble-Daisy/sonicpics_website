@@ -30,6 +30,22 @@ module UI
     def default
     end
 
+    # Each passage has its own. They can share a field.
+    def several_passages
+    end
+
+    # @!endgroup
+
+    # @!group Reference
+
+    # ## Don't — buttons with the same name
+    #
+    # Without `author:` or `label:`, a screen reader hears "Quote" twice and can't tell
+    # which is which.
+    # @label Don't · buttons with the same name
+    def dont_repeat_the_name
+    end
+
     # @!endgroup
   end
 end
