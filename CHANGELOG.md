@@ -4,6 +4,33 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2026.12.31-2
+
+### Security
+
+- The images no longer carry the copy of the `debug` gem that comes with Ruby. It had two critical advisories (CVE-2026-162279, CVE-2026-162280). Nothing in them loaded it.
+
+### Added
+
+- `ui :quote` lets people quote a text, or the part they select, in a text area or the rich text editor.
+- `f.file_field` can show the chosen images (`preview: true`) and take a pasted file (`paste: true`).
+- `ui :hover_card` can load its content when it opens (`src:`).
+
+### Changed
+
+- A hover card opens after the mouse has rested on it for 300 ms. The keyboard still opens it at once.
+
+### Fixed
+
+- A part that loads later (`ui :deferred`) no longer says "loading" forever after the server refuses it.
+- One Tab leaves an autocomplete with a long list. It took two.
+
+## v2026.12.31
+
+### Added
+
+- The template spec fails on wrong HTML nesting, such as a `<div>` directly inside a `<p>`, which browsers rearrange.
+
 ## v2026.12.30-2
 
 ### Fixed
