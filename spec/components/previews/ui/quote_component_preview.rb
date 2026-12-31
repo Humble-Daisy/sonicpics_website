@@ -34,6 +34,10 @@ module UI
     def several_passages
     end
 
+    # In an editor, it is a real quote block.
+    def in_an_editor
+    end
+
     # @!endgroup
 
     # @!group Reference
