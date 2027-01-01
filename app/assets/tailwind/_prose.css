@@ -85,7 +85,7 @@
 }
 
 .prose code {
-  @apply px-1.5 py-0.5 bg-surface-sunken text-text-heading text-sm font-mono rounded-md;
+  @apply px-1.5 py-0.5 bg-surface-sunken text-text-heading text-sm font-mono rounded-md wrap-break-word;
 }
 
 .prose pre code {

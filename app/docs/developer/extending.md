@@ -158,6 +158,11 @@ where `Current.workspace` is ambient and a stray class-level
 workspace the authority to act on someone else's record
 (`ApplicationPolicy#record_in_current_workspace?` is the runtime backstop for
 that case, but the unscoped load itself is the smell the spec fails on).
+It watches every model a workspace owns: one with its own `workspace_id`, one
+that belongs to such a model (a project's resources), and one with a
+polymorphic owner. A model you add is watched with no edit. A load by a secret
+the app gave out (`find_signed`, `find_by(token:)`, `find_by_token_for`)
+passes, and the operations area isn't scanned (Pattern 4); any other exception goes on the spec's `reviewed` list, with a reason.
 **Jobs, rake tasks, and the Rails console are outside that scan** — there's
 no ambient `Current.workspace` to leak and no signed-in user's permissions to
 misapply. That's the boundary: request-context code always scopes through
@@ -257,7 +262,7 @@ end
 @workspace = operated_workspaces.find_by!(slug: params[:slug])
 ```
 
-`Workspace` isn't `Tenanted`, so `no_unscoped_tenant_loads_spec.rb` wouldn't
+`no_unscoped_tenant_loads_spec.rb` doesn't scan this area, so it wouldn't
 flag a bare `Workspace.find_by!` here — but the relation form is not there to get past that spec;
 it is the point. `operated_workspaces` is every kept workspace today (the activity ledger
 alone passes `include_discarded: true`); it's
@@ -273,8 +278,8 @@ area does with this.
 
 - **Request-context code** (controllers, helpers, views): always scope
   through the workspace association (`@workspace.projects.find_by!(...)`).
-  Never a class-level finder on a `Tenanted` model — the code-smell spec
-  enforces this.
+  Never a class-level finder on a model a workspace owns — the code-smell
+  spec enforces this.
 - **Background code that deliberately spans workspaces** (jobs, rake tasks,
   console): query the model directly — either by iterating `Workspace.kept`
   and reading each workspace's own associations (Pattern 1), or by a
