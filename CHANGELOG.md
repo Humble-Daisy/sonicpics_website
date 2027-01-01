@@ -4,6 +4,12 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2027.01.01-2
+
+### Fixed
+
+- Saving a text with a picture and a recording reads who uploaded the recordings in one query. In development, Bullet no longer warns about it.
+
 ## v2027.01.01
 
 ### Changed
