@@ -4,6 +4,22 @@ All notable changes to ModelRails are documented here, organized by phase.
 
 ## [Unreleased]
 
+## v2027.01.01-3
+
+### Fixed
+
+- On a phone, the contents button on a docs page is 44 px high, up from 40.
+- On a phone, a long file path in a docs page breaks onto the next line. It used to make the page scroll sideways.
+
+### Changed
+
+- The spec that stops a page loading another workspace's record now watches every model a workspace owns, not only projects. If it fails on a load of your own, go through the workspace (`@workspace.things.find(...)`), or add the line to its `reviewed` list with a reason.
+
+### Added
+
+- A spec asks for every workspace page as someone who isn't in the workspace, and as a member who was removed. Both are turned away. A page you add under `/workspaces/:workspace_slug` is covered with no edit.
+- A docs page, What's Covered, lists the concerns the template handles, what it does about each one, and the test that proves it.
+
 ## v2027.01.01-2
 
 ### Fixed
