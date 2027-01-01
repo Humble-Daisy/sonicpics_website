@@ -71,7 +71,7 @@ app does what the line says, or leaves it to you, and no test checks it.
 ## Workspaces
 
 - **[Loading another workspace's
-  record](/docs/developer/extending#3-controller-scope-through-the-workspace-and-authorize).**
+  record](/docs/developer/extending#3-controller--scope-through-the-workspace-and-authorize).**
   Controllers load records through the workspace. A direct `Project.find` in a
   controller, helper or view fails the suite.
   Test: `spec/code_smells/no_unscoped_tenant_loads_spec.rb`
@@ -196,7 +196,7 @@ app does what the line says, or leaves it to you, and no test checks it.
   workspace can keep 10 GB. You can change the number.
   Test: `spec/models/workspace/storage_spec.rb`
 - **[A video site tracking readers](/docs/developer/embeds#the-player).**
-  Nothing is asked of the video site until the reader opens the player.
+  The reader's browser contacts the video site only once they open the player.
   Test: `spec/system/documents/embed_spec.rb`
 - **[Viruses in
   uploads](/docs/developer/files-security#what-is-not-protected).** Nothing
