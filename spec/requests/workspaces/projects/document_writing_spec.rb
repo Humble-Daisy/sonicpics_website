@@ -50,6 +50,17 @@ RSpec.describe "Writing a document in a project", type: :request do
     expect(stored_nodes(document).sole.attributes.keys).not_to include("url", "filename", "filesize")
   end
 
+  it "claims an image and two recordings dropped in one new document" do
+    project = signed_in_project
+    image = waiting_upload(project)
+    recordings = Array.new(2) { waiting_upload(project).tap { |upload| upload.update!(kind: "audio") } }
+
+    create_document(project, [ image, *recordings ].map { |upload| figure(upload) }.join)
+
+    document = Resource.find_by!(title: "Quarterly notes").resourceable
+    expect([ image, *recordings ].map { |upload| upload.reload.holder }).to all(eq(document))
+  end
+
   it "claims an image newly added to a document and releases one removed from it" do
     project = signed_in_project
     kept = waiting_upload(project)
