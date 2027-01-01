@@ -14,7 +14,7 @@ RSpec.describe "Document body contrast", type: :system do
 
   it "keeps a link in the body AAA in a personal workspace, both themes" do
     user = create(:user)
-    sign_in_via_form(user)
+    sign_in_via_cookie(user)
 
     visit_document_in(user.workspaces.sole, user)
 
@@ -24,8 +24,8 @@ RSpec.describe "Document body contrast", type: :system do
 
   it "keeps a link in the body AAA in an organization workspace, both themes" do
     user = create(:user)
-    sign_in_via_form(user)
-    workspace = create(:workspace)
+    sign_in_via_cookie(user)
+    workspace = create(:workspace, primary_color: 300)
     create(:membership, :owner, user: user, workspace: workspace)
 
     visit_document_in(workspace, user)

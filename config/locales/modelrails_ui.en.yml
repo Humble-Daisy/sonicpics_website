@@ -15,6 +15,10 @@ en:
     toaster:
       label: "Notifications"
       dismiss: "Dismiss"
+    autocomplete:
+      results_one: "1 suggestion available."
+      results_other: "%{count} suggestions available."
+      empty: "No suggestions."
     bottom_nav:
       nav_label: "Bottom navigation"
     calendar:
@@ -28,6 +32,12 @@ en:
     chat_bubble:
       sent: "You said"
       received: "They said"
+    code_block:
+      # The spoken name of a block that has no title and no language.
+      label: "Code"
+      # In "Copy code" and "Copied code to the clipboard", when there is no title.
+      noun: "code"
+      copy_failed: "Couldn't copy %{label}. Select it, then use your browser or device copy command."
     combobox:
       label: "Search and select an option"
       placeholder: "Select…"
@@ -59,17 +69,47 @@ en:
       label: "Choose date"
       placeholder: "Pick a date"
       hint: "Date format: %{pattern}"
+      open_calendar: "Open calendar for %{name}"
+      invalid: "Enter a date as %{pattern}."
+      out_of_range: "That date is outside the allowed range."
+    deferred:
+      loading: "Loading…"
+      failed: "This section couldn't load."
+      # A form or button in it got no usable answer. It is said even if nothing was typed.
+      unsure: "We can't tell if that worked. Anything you typed is still here."
+      retry: "Try again"
+      # A link in its place when JavaScript is off.
+      open: "Open this section"
     error_summary:
       heading:
         one: "1 error prevented this form from being saved:"
         other: "%{count} errors prevented this form from being saved:"
+    metadata_list:
+      # Read out in place of the dash an empty value shows.
+      none: "None"
     input_otp:
       label: "One-time passcode"
       digit: "Digit %{index} of %{total}"
+    link:
+      new_tab: "(opens in a new tab)"
+    markdown:
+      # The spoken name of a table that people typed, on the region that scrolls it.
+      table: "Table"
+      # The spoken names of the box in front of a task.
+      done: "Done"
+      not_done: "Not done"
     navigation_menu:
       nav_label: "Main"
+    meter:
+      readout: "%{value} of %{max}"
     qr_code:
       label: "QR code"
+    quote:
+      button: "Quote"
+      # The spoken name of the button, when the text has an author.
+      button_label: "Quote %{author}"
+      # Goes in the field, above what is quoted.
+      intro: "%{author} wrote:"
     rating:
       label: "%{value} out of %{max} stars"
     rating_input:
@@ -78,6 +118,12 @@ en:
     search_input:
       placeholder: "Search…"
       label: "Search"
+    sensitive_input:
+      show: "Show"
+      hide: "Hide"
+      # The spoken name of each button, such as "Show API key".
+      button_label: "%{action} %{label}"
+      copy_failed: "Couldn't copy %{label}. Show it, then use your browser or device copy command."
     sidebar:
       toggle: "Toggle sidebar"
       nav_label: "Sidebar"
@@ -85,10 +131,21 @@ en:
       open: "Open actions"
     spinner:
       loading: "Loading…"
+    stat:
+      up: "Up %{delta}"
+      down: "Down %{delta}"
+      flat: "Flat, %{delta}"
+      # Read out after the delta, in place of its color and icon.
+      good: "good"
+      bad: "bad"
     stepper:
       progress: "Progress"
       completed: "Completed"
       pending: "Pending"
+    tag_group:
+      empty: "None"
+      remove: "Remove %{label}"
+      removed: "Removed %{label}"
     timepicker:
       label: "Pick time"
       hint: "Time format: %{pattern}"
@@ -102,5 +159,9 @@ en:
       italic: "Italic"
       strike: "Strikethrough"
       link: "Link"
+      address: "Link address"
+      address_error: "Enter a full address, starting with https://"
+      add_link: "Add link"
+      remove_link: "Remove link"
       bullet: "Bulleted list"
       number: "Numbered list"

@@ -1,10 +1,15 @@
 class Project < ApplicationRecord
   include Discardable
+  include Purgeable
   include Archivable
   include Tenanted
   include Trackable
   include Broadcastable
   include Sluggable
+  include HoldsFiles
+
+  class NotAnImage < StandardError; end
+  class LogoTooLarge < StandardError; end
 
   belongs_to :created_by, class_name: "User"
   has_many :project_memberships, dependent: :destroy
@@ -35,6 +40,17 @@ class Project < ApplicationRecord
   # collaborators, and clients are collaborators on a specific project.
   scope :client_accessible, -> {
     kept.where(workspace: Workspace.kept.not_suspended)
+  }
+
+  attribute :pinned_by_me, :boolean
+  attribute :member_of, :boolean
+
+  # A LEFT JOIN, so a manager still sees the projects they are not a member of.
+  scope :pinned_first_for, ->(user) {
+    joins(sanitize_sql_array([ "LEFT JOIN project_memberships my_membership " \
+      "ON my_membership.project_id = projects.id AND my_membership.user_id = ?", user.id ]))
+      .select("projects.*", "my_membership.pinned AS pinned_by_me", "my_membership.id IS NOT NULL AS member_of")
+      .order(Arel.sql("COALESCE(my_membership.pinned, 0) DESC"), :name)
   }
 
   def to_param
@@ -76,13 +92,27 @@ class Project < ApplicationRecord
     end
   end
 
-  def discard!
+  def discard!(at: Time.current)
     transaction do
       lock!
       next if discarded?
       raise Suspendable::SuspendedError if workspace.suspended?
       super
     end
+  end
+
+  def undiscard!
+    raise ParentDiscarded, "bring back workspace #{workspace_id} first" if workspace.discarded?
+
+    super
+  end
+
+  def purge_held? = workspace.suspended?
+
+  # Each document in a write of its own, since one for them all would hold SQLite's only writer.
+  def purge!(before:)
+    resources.find_each { |resource| while_purgeable(before) { resource.destroy! } }
+    super
   end
 
   def tool_enabled?(key)
@@ -105,6 +135,30 @@ class Project < ApplicationRecord
 
   def client_visible_resources
     resources.kept.published.where(shared_with_client: true).positioned
+  end
+
+  # Whether this user's client access reaches the project right now, as the client area itself decides it.
+  def reached_by_client?(user)
+    client?(user) && client_accessible? && clientside_enabled?
+  end
+
+  # Workspace-wide, because the workspace's project list draws every project's logo. See /docs/developer/stored-files.
+  def stored_file_visible_to?(user, _stored_file)
+    (kept? && workspace.opens_for?(user)) || reached_by_client?(user)
+  end
+
+  # The newest, since an upload releases the earlier logo only once its own bytes are stored.
+  def logo_file = stored_files.max_by(&:id)
+
+  def stored_file_limits = { image: { size: 5.megabytes } }
+
+  def upload_logo!(io, by:)
+    raise NotAnImage unless StoredFile::Cleaning.image_bytes?(io)
+    raise LogoTooLarge if io.size > StoredFile.new(holder: self, workspace:, kind: "image").limit_for(:size)
+
+    hold_sealed!(io, uploader: by, workspace:, kind: "image").tap do |logo|
+      StoredFile.current_transaction.after_commit { stored_files.where(id: ...logo.id).destroy_all }
+    end
   end
 
   private

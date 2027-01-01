@@ -102,10 +102,11 @@ Mix in the same concerns the built-in models use, only as needed:
 | Concern | Gives you | Requirement |
 |---|---|---|
 | `Discardable` | Soft delete (`discard!`, `.kept` scope) | — |
+| `Purgeable` | Lets the daily job destroy a deleted record for good; see [Deletion](/docs/developer/architecture#deletion) | `Discardable`, `purge_held?`, and a place in `PurgeDeletedRecordsJob::MODELS` |
 | `Trackable` | Activity-log entries when the record changes | — |
 | `Broadcastable` | Turbo Stream broadcasts on change | define a private `broadcast_target` (e.g. `workspace` or the parent record) |
 
-`Project` includes all three; `Resource` broadcasts to its `project`. Copy whichever match your model.
+`Project` includes them all; `Resource` broadcasts to its `project`. Copy whichever match your model.
 
 If your `Trackable` model has a column that must stay secret — an API key, a webhook signing secret — add it to `Trackable::SENSITIVE_ATTRIBUTES`. That list is the only thing standing between a changed column and the operations activity ledger, which renders changes verbatim, and `activity_logs.metadata` is plain JSON, so an unlisted secret is stored unencrypted for the whole retention window. Being encrypted on your own model does not exempt a column: encrypted-at-rest and secret are different questions, which is why the list is declared by hand rather than derived.
 
@@ -157,6 +158,11 @@ where `Current.workspace` is ambient and a stray class-level
 workspace the authority to act on someone else's record
 (`ApplicationPolicy#record_in_current_workspace?` is the runtime backstop for
 that case, but the unscoped load itself is the smell the spec fails on).
+It watches every model a workspace owns: one with its own `workspace_id`, one
+that belongs to such a model (a project's resources), and one with a
+polymorphic owner. A model you add is watched with no edit. A load by a secret
+the app gave out (`find_signed`, `find_by(token:)`, `find_by_token_for`)
+passes, and the operations area isn't scanned (Pattern 4); any other exception goes on the spec's `reviewed` list, with a reason.
 **Jobs, rake tasks, and the Rails console are outside that scan** — there's
 no ambient `Current.workspace` to leak and no signed-in user's permissions to
 misapply. That's the boundary: request-context code always scopes through
@@ -256,7 +262,7 @@ end
 @workspace = operated_workspaces.find_by!(slug: params[:slug])
 ```
 
-`Workspace` isn't `Tenanted`, so `no_unscoped_tenant_loads_spec.rb` wouldn't
+`no_unscoped_tenant_loads_spec.rb` doesn't scan this area, so it wouldn't
 flag a bare `Workspace.find_by!` here — but the relation form is not there to get past that spec;
 it is the point. `operated_workspaces` is every kept workspace today (the activity ledger
 alone passes `include_discarded: true`); it's
@@ -272,8 +278,8 @@ area does with this.
 
 - **Request-context code** (controllers, helpers, views): always scope
   through the workspace association (`@workspace.projects.find_by!(...)`).
-  Never a class-level finder on a `Tenanted` model — the code-smell spec
-  enforces this.
+  Never a class-level finder on a model a workspace owns — the code-smell
+  spec enforces this.
 - **Background code that deliberately spans workspaces** (jobs, rake tasks,
   console): query the model directly — either by iterating `Workspace.kept`
   and reading each workspace's own associations (Pattern 1), or by a

@@ -92,13 +92,10 @@ module IdentityPickerHelpers
     expect(page).to have_css("[data-image-cropper-target='container']:focus", wait: 10)
   end
 
-  # Wait for hub view to become visible (after a mode switch back to hub).
-  # 10s budget matches wait_for_crop_view — under CI runner contention the
-  # exit-crop → unhide-hub round trip has been observed to exceed 5s and
-  # flake the subsequent title assertion (which is synchronous with the
-  # unhide, so the wait IS what budgets it).
+  # A saved or replaced picture shows the hub, then reloads it: a press that spans the reload is no
+  # click. Turbo marks the frame `complete` once its content is in.
   def wait_for_hub_view
-    expect(page).to have_css("#identity-picker-hub:not([hidden])", wait: 10)
+    expect(page).to have_css("#identity-picker-hub[complete]:not([hidden])", wait: 10)
   end
 
   # Choose the Photo source and attach a file. With no image selected yet the
@@ -117,11 +114,23 @@ module IdentityPickerHelpers
     wait_for_crop_view
   end
 
+  def choose_in_crop_view(path)
+    find("[data-identity-picker-target='cropSection'] input[type='file']", visible: false).attach_file(path)
+  end
+
   # The src of the image the cropper is editing in crop view.
   def crop_view_image_src
     page.evaluate_script(
       "document.querySelector('.cropper-container img').getAttribute('src')"
     )
+  end
+
+  # Waits for the cropper's image to decode: a broken or still-loading image has no natural width.
+  def expect_cropper_image_loaded
+    page.document.synchronize(10) do
+      width = page.evaluate_script("document.querySelector('.cropper-container img')?.naturalWidth || 0")
+      raise Capybara::ExpectationNotMet, "the cropper image has not loaded" unless width.positive?
+    end
   end
 
   # Save the crop; on success the modal returns to hub view.

@@ -12,7 +12,7 @@ RSpec.describe "Workspace pages — mobile accordion", type: :system, js: true d
     user = create(:user)
     workspace = create(:workspace, max_members: 50)
     create(:membership, :owner, user: user, workspace: workspace)
-    sign_in_via_form(user)
+    sign_in_via_cookie(user)
     workspace
   end
 
@@ -72,11 +72,9 @@ RSpec.describe "Workspace pages — mobile accordion", type: :system, js: true d
     axe_options = { runOnly: { type: "tag", values: [ "wcag2aaa" ] } }
     visit workspace_path(workspace)
 
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "AAA violations (collapsed):\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
 
     click_button I18n.t("navigation.mobile_menu.open")
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "AAA violations (expanded):\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
   end
 end

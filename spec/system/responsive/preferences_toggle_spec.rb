@@ -21,7 +21,7 @@ RSpec.describe "Preferences toggle label at narrow viewports", type: :system do
   def sign_in_user_with_preferences
     user = create(:user)
     user.create_preferences!(timezone: "America/New_York")
-    sign_in_via_form(user)
+    sign_in_via_cookie(user)
   end
 
   # Cuprite's visible-text/visible? checks only look at
@@ -66,7 +66,7 @@ RSpec.describe "Preferences toggle label at narrow viewports", type: :system do
         assert_title_rendered_once_visually(title)
       end
 
-      expect(axe_violations_in_both_themes).to be_empty
+      expect_aaa_in_both_themes
     end
   end
 

@@ -67,6 +67,14 @@ RSpec.describe "Template invariants" do
         "expected the Hot Cell image's ARG RUBY_VERSION to equal .tool-versions Ruby (#{tool_versions_ruby})"
     end
 
+    it "takes Ruby's own copy of the debugger out of each shipped image" do
+      dockerfiles = %w[Dockerfile hotcell/Dockerfile hotcell/media/Dockerfile]
+
+      with_the_debugger = dockerfiles.reject { |path| File.read(root.join(path)).match?(/^RUN gem uninstall debug\b/) }
+
+      expect(with_the_debugger).to be_empty
+    end
+
     it "Dockerfile comment references .tool-versions (not the obsolete .ruby-version)" do
       expect(dockerfile).to include(".tool-versions"),
         "expected Dockerfile to reference .tool-versions in its comments"
@@ -188,11 +196,45 @@ RSpec.describe "Template invariants" do
         "capybara, playwright-ruby-client etc. ship to production in every fork"
     end
 
+    it "installs the tools stored files run in the app process, as the dev container does" do
+      base_install = dockerfile[/^RUN apt-get update.*?apt-get install[^\n]*/m].to_s
+      setup_sh = File.read(root.join(".devcontainer/setup.sh"))
+
+      %w[qpdf libimage-exiftool-perl].each do |package|
+        expect(base_install.split).to include(package),
+          "expected the production image's base packages to include #{package}: with the Hot Cell off, stored files run it in the app"
+        expect(setup_sh).to match(/^\s+#{Regexp.escape(package)} \\$/)
+      end
+    end
+
+    it "installs ffmpeg in the dev container, as the media cell and CI do" do
+      setup_sh = File.read(root.join(".devcontainer/setup.sh"))
+
+      expect(setup_sh).to match(/^\s+ffmpeg \\$/),
+        "expected .devcontainer/setup.sh to apt-install ffmpeg: media cleaning runs it locally in dev"
+    end
+
     it "sets MALLOC_CONF for jemalloc tuning (tighter RSS on long-running Puma workers)" do
       expect(dockerfile).to match(/MALLOC_CONF=.*dirty_decay_ms:1000/),
         "expected Dockerfile ENV block to set MALLOC_CONF including dirty_decay_ms:1000"
       expect(dockerfile).to match(/MALLOC_CONF=.*muzzy_decay_ms:0/),
         "expected MALLOC_CONF to include muzzy_decay_ms:0"
+    end
+
+    it "gives a slow upload 15 minutes to arrive and another minute for its answer, within the life of its address" do
+      environment = dockerfile[/^ENV RAILS_ENV=(?:.*\\\n)*.*/]
+      timeouts = %w[HTTP_READ_TIMEOUT HTTP_WRITE_TIMEOUT].index_with { |name| environment[/\b#{name}="(\d+)"/, 1].to_i }
+
+      expect(timeouts).to eq("HTTP_READ_TIMEOUT" => 900, "HTTP_WRITE_TIMEOUT" => 960),
+        "Thruster cuts a request off after 30 seconds by default, and starts both clocks together, so an upload that arrives at the read limit needs the rest of the write limit for its answer: #{timeouts}"
+      expect(StoredFile::DeclaredUpload::LIFETIME).to be > timeouts.values.sum.seconds
+    end
+
+    it "limits a request's body, with room for the largest upload a video app takes" do
+      limit = dockerfile[/^ENV RAILS_ENV=(?:.*\\\n)*.*/][/\bMAX_REQUEST_BODY="(\d+)"/, 1].to_i
+
+      expect(limit).to be > StoredFiles.config.values.grep(Hash).filter_map { it[:size] }.max,
+        "Thruster takes a body of any size without MAX_REQUEST_BODY, and refuses uploads the app allows when it is too low: #{limit}"
     end
 
     it "copies Gemfile and runs bundle install BEFORE copying vendor/" do
@@ -488,6 +530,7 @@ RSpec.describe "Template invariants" do
       "DEPLOY_CHECK_COMPACT"    => "set by .kamal/hooks/pre-build",
       "DEV_SERVER_PORT"         => "exported by bin/dev from PORT, the knob .env.example documents",
       "KAMAL_HOST"              => "read by the deploy.yml host line bin/deploy-setup writes; kept in fnox, and Kamal never reads .env",
+      "KAMAL_VERSION"           => "set by Kamal inside the container; operators never set it",
       "PIDFILE"                 => "set by bin/dev / Foreman",
       "SECRET_KEY_BASE_DUMMY"   => "set by the Dockerfile's assets:precompile RUN (build-time boot marker), never by a human editing .env",
       "SOLID_QUEUE_IN_PUMA"     => "set in config/deploy.yml env.clear, not .env (documented in deployment.md)",
@@ -689,6 +732,8 @@ RSpec.describe "Template invariants" do
 
       expect(command["glob"].to_s).to include("hotcell/**")
       expect(command["run"].to_s).to include("docker build --pull hotcell")
+      expect(command["run"].to_s).to include("docker build --pull -f hotcell/media/Dockerfile hotcell"),
+        "the media cell's image is built from the same context and must break the push when it does not build"
       expect(command["files"].to_s).to eq("bin/branch-changes"),
         "diffed against main, like docker_build, so a rebase replay still builds the cell"
     end
@@ -805,13 +850,25 @@ RSpec.describe "Template invariants" do
       end
     end
 
-    it "declares timeout-minutes on every job in every workflow" do
-      missing = workflows.flat_map do |file, workflow|
-        workflow.fetch("jobs").reject { |_, job| job["timeout-minutes"].is_a?(Integer) }.keys.map { |job| "#{file}: #{job}" }
+    def jobs_missing_timeout(workflows)
+      workflows.flat_map do |file, workflow|
+        workflow.fetch("jobs").reject { |_, job| job.fetch("uses", "").start_with?("./") || job["timeout-minutes"].is_a?(Integer) }
+                .keys.map { |job| "#{file}: #{job}" }
       end
+    end
+
+    # A job calling a local reusable workflow cannot take timeout-minutes; the called job, scanned here too, carries it.
+    it "declares timeout-minutes on every job in every workflow" do
+      missing = jobs_missing_timeout(workflows)
 
       expect(missing).to be_empty,
         "expected timeout-minutes on every job (GitHub's default is 360 minutes):\n  #{missing.join("\n  ")}"
+    end
+
+    it "still asks a job that calls an external workflow for a timeout of its own" do
+      external = { "caller.yml" => { "jobs" => { "ship" => { "uses" => "owner/repo/.github/workflows/ship.yml@#{'a' * 40}" } } } }
+
+      expect(jobs_missing_timeout(external)).to eq([ "caller.yml: ship" ])
     end
 
     # The apt step is the one that hung: it is the only step that talks to a
@@ -938,6 +995,20 @@ RSpec.describe "Template invariants" do
       end
     end
 
+    it "gives every .trivyignore entry an exp: date Trivy can read, so the exception ends by itself" do
+      trivyignore = root.join(".trivyignore")
+      next unless File.exist?(trivyignore)
+
+      entries = File.readlines(trivyignore, chomp: true).grep(/\A(?:CVE|GHSA)-/)
+      undated = entries.reject do |entry|
+        date = entry[/\A\S+\s+exp:(\d{4}-\d{2}-\d{2})\z/, 1]
+        date && Date.valid_date?(*date.split("-").map(&:to_i))
+      end
+
+      expect(undated).to be_empty,
+        "each ID line needs `exp:YYYY-MM-DD` with a real date; Trivy ignores an entry with a bad date for ever:\n  #{undated.join("\n  ")}"
+    end
+
     it "fails the run on fixable HIGH/CRITICAL CVEs (the policy gate)" do
       trivy_step = scan_steps.find { |s| s["uses"].to_s.include?("trivy-action") }
       expect(trivy_step).not_to be_nil, "expected an aquasecurity/trivy-action scan step"
@@ -1023,7 +1094,7 @@ RSpec.describe "Template invariants" do
     it "config/deploy.yml is accepted by the installed Kamal's own configuration loader" do
       require "kamal"
       expect {
-        Kamal::Configuration.create_from(config_file: root.join("config/deploy.yml"), version: "spec")
+        Dir.chdir(root) { Kamal::Configuration.create_from(config_file: Pathname("config/deploy.yml"), version: "spec") }
       }.not_to raise_error
     end
 
@@ -1554,6 +1625,15 @@ RSpec.describe "Template invariants" do
         "local via .git/info/exclude (never committed), or extend the pattern " \
         "here with a reason if a new tool's config genuinely must ship."
     end
+
+    it "has no tracked app, config or lib file pointing readers into the untracked agent layer" do
+      hits = IO.popen(clean_git_env, [ "git", "-C", root.to_s, "grep", "-n", "-F", ".modelrails_ui/", "--", "app", "config", "lib" ], &:read)
+        .to_s.lines.map(&:strip).reject { |line| line.start_with?("app/docs/developer/forking.md:") }
+
+      expect(hits).to be_empty,
+        "a fork has no .modelrails_ui/, so tracked code must not point there; " \
+        "point at app/docs/developer/components.md instead: #{hits.join(', ')}"
+    end
   end
 
   describe "credentials in git: keys never, encrypted files only from a fork" do
@@ -1975,6 +2055,16 @@ RSpec.describe "Template invariants" do
         "on a private fork that was ~87 billed minutes per gem, six gems in one morning (2026-10-14)"
     end
 
+    it "updates the gems our gems depend on, not only the ones the Gemfile names" do
+      expect(bundler_updates["allow"]).to eq([ { "dependency-type" => "all" } ]),
+        "without `allow: all`, Dependabot's weekly update skips a gem that only another gem needs, so it falls behind unseen"
+    end
+
+    it "keeps a new major version out of the weekly group" do
+      expect(bundler_updates.dig("groups", "bundler", "update-types")).to contain_exactly("minor", "patch"),
+        "a major version in the weekly group can't be tested, held or merged apart from the routine updates"
+    end
+
     it "ignores exactly the git-pinned gems and the Hot Cell family" do
       lockfile = Bundler::LockfileParser.new(File.read(root.join("Gemfile.lock")))
       from_git = lockfile.specs.select { |s| s.source.is_a?(Bundler::Source::Git) }.map(&:name)
@@ -1995,7 +2085,7 @@ RSpec.describe "Template invariants" do
 
       expect(hits).to be_empty,
         "the Hot Cell flip lives only in config/initializers/hotcell.rb, keyed on the cell being enabled: #{hits.join(", ")}"
-      expect(File.read(root.join("config/initializers/hotcell.rb"))).to include('HotCell.register "active_storage"')
+      expect(File.read(root.join("config/initializers/hotcell.rb"))).to include('HotCell.register "active_storage"', 'HotCell.register "media"')
     end
 
     it "loads the client everywhere and the server only in test" do
@@ -2151,6 +2241,12 @@ RSpec.describe "Template invariants" do
     def trivy_step
       Array(scan_job["steps"]).find { |step| step["uses"].to_s.include?("aquasecurity/trivy-action") } || {}
     end
+    def media_build_step
+      Array(scan_job["steps"]).find { |step| step.dig("with", "file") == "hotcell/media/Dockerfile" } || {}
+    end
+    def media_trivy_step
+      Array(scan_job["steps"]).find { |step| step["uses"].to_s.include?("aquasecurity/trivy-action") && step.dig("with", "image-ref") == media_build_step.dig("with", "tags") } || {}
+    end
 
     it "runs on changes to the cell, and weekly only where a fork asks" do
       expect(triggers.dig("pull_request", "paths")).to include("hotcell/**", ".github/workflows/hotcell_image_scan.yml")
@@ -2171,6 +2267,28 @@ RSpec.describe "Template invariants" do
       expect(trivy_step.dig("with", "exit-code")).to eq("1")
       expect(trivy_step.dig("with", "image-ref")).to eq(build_step.dig("with", "tags"))
     end
+
+    it "builds the media cell's image from scratch with the same context and tag family" do
+      expect(media_build_step.dig("with", "context")).to eq("hotcell")
+      expect(media_build_step.dig("with", "load")).to be(true)
+      expect(media_build_step.dig("with", "no-cache")).to be(true)
+      expect(media_build_step.dig("with", "tags").split(":").first).to eq(build_step.dig("with", "tags").split(":").first),
+        "the media tag shares the image cell's name, which bin/fork renames"
+      expect(media_build_step.dig("with", "tags")).not_to eq(build_step.dig("with", "tags"))
+    end
+
+    it "installs ffmpeg wherever CI installs qpdf, so the media cell's real-ffmpeg examples run" do
+      lines = %w[ci fork_vocabulary].flat_map { |name| File.readlines(root.join(".github/workflows/#{name}.yml")).grep(/\bqpdf\b/) }
+
+      expect(lines.size).to eq(2), "one shared list in ci.yml, and one install in fork_vocabulary.yml"
+      expect(lines).to all(match(/\bffmpeg\b/))
+    end
+
+    it "fails on a fixable HIGH or CRITICAL finding in the media cell's image too" do
+      expect(media_trivy_step.dig("with", "severity")).to eq(trivy_step.dig("with", "severity"))
+      expect(media_trivy_step.dig("with", "exit-code")).to eq("1")
+      expect(media_trivy_step.dig("with", "ignore-unfixed")).to be(true)
+    end
   end
 
   describe "Hot Cell ships wired but off" do
@@ -2179,7 +2297,7 @@ RSpec.describe "Template invariants" do
 
       expect(hits).to be_empty,
         "the Hot Cell flip lives only in config/initializers/hotcell.rb, keyed on the cell being enabled: #{hits.join(", ")}"
-      expect(File.read(root.join("config/initializers/hotcell.rb"))).to include('HotCell.register "active_storage"')
+      expect(File.read(root.join("config/initializers/hotcell.rb"))).to include('HotCell.register "active_storage"', 'HotCell.register "media"')
     end
 
     it "loads the client everywhere and the server only in test" do

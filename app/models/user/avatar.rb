@@ -7,8 +7,9 @@ class User < ApplicationRecord
       has_one_attached :avatar
       has_one_attached :avatar_original
 
-      after_create :check_gravatar_later
-      after_update_commit :check_gravatar_later, if: :saved_change_to_email_address?
+      before_update :forget_gravatar_answer, if: :will_save_change_to_email_address?
+      after_create_commit :check_gravatar_later
+      after_update_commit :recheck_gravatar_later, if: :saved_change_to_email_address?
 
       validates :avatar_source, inclusion: { in: %w[upload gravatar initials] }
       # ApplicationRecord's constant: lexical lookup from inside this module sees User's own
@@ -37,8 +38,14 @@ class User < ApplicationRecord
 
     private
 
+    def forget_gravatar_answer
+      self.has_gravatar = false
+    end
+
     def check_gravatar_later
       CheckGravatarJob.perform_later(self)
     end
+    # Its own name: Rails keeps one commit callback per method name, so a shared name drops one.
+    alias_method :recheck_gravatar_later, :check_gravatar_later
   end
 end

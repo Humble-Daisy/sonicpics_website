@@ -11,7 +11,7 @@ require "rails_helper"
 RSpec.describe "Resource forms", type: :system do
   def project_of_signed_in_author
     author = create(:user)
-    sign_in_via_form(author)
+    sign_in_via_cookie(author)
     create(:project, workspace: author.workspaces.sole, created_by: author)
   end
 
@@ -35,10 +35,7 @@ RSpec.describe "Resource forms", type: :system do
     expect(page).to have_css("[role='alert']")
 
     scope = [ "#main-content" ]
-    expect(axe_clean_in_both_themes?(include: scope)).to(
-      be(true),
-      axe_violations_in_both_themes(include: scope).join("\n")
-    )
+    expect_aaa_in_both_themes(include: scope)
   end
 
   it "creates a document from a valid title-only submit" do

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.2].define(version: 2026_11_30_230000) do
+ActiveRecord::Schema[8.2].define(version: 2026_12_30_190000) do
   create_table "access_requests", force: :cascade do |t|
     t.string "email_address", null: false
     t.string "note"
@@ -20,7 +20,9 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_30_230000) do
     t.datetime "digested_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "declined_by_id"
     t.index ["admitted_by_id"], name: "index_access_requests_on_admitted_by_id"
+    t.index ["declined_by_id"], name: "index_access_requests_on_declined_by_id"
     t.index ["digested_at"], name: "index_access_requests_on_digested_at"
     t.index ["email_address"], name: "index_access_requests_on_email_address", unique: true
   end
@@ -42,6 +44,7 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_30_230000) do
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
     t.index ["blob_id"], name: "index_active_storage_attachments_on_blob_id"
+    t.index ["blob_id"], name: "index_active_storage_attachments_on_blob_id_for_stored_files", unique: true, where: "record_type = 'StoredFile'"
     t.index ["record_type", "record_id", "name", "blob_id"], name: "index_active_storage_attachments_uniqueness", unique: true
   end
 
@@ -85,9 +88,6 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_30_230000) do
     t.integer "user_id", null: false
     t.string "provider"
     t.string "uid"
-    t.string "oauth_token"
-    t.string "oauth_refresh_token"
-    t.datetime "oauth_expires_at"
     t.datetime "verified_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -117,6 +117,23 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_30_230000) do
     t.datetime "updated_at", null: false
   end
 
+  create_table "embeds", force: :cascade do |t|
+    t.integer "workspace_id", null: false
+    t.integer "creator_id"
+    t.string "holder_type"
+    t.integer "holder_id"
+    t.string "provider", null: false
+    t.string "media_key", null: false
+    t.string "state", default: "waiting", null: false
+    t.text "title"
+    t.datetime "checked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["creator_id"], name: "index_embeds_on_creator_id"
+    t.index ["holder_type", "holder_id"], name: "index_embeds_on_holder"
+    t.index ["workspace_id"], name: "index_embeds_on_workspace_id"
+  end
+
   create_table "invitation_blocks", force: :cascade do |t|
     t.integer "inviter_id", null: false
     t.string "email", null: false
@@ -144,6 +161,8 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_30_230000) do
     t.string "project_role"
     t.datetime "suppressed_at"
     t.boolean "client", default: false, null: false
+    t.text "invitee_name"
+    t.text "note"
     t.index ["accepted_by_id"], name: "index_invitations_on_accepted_by_id"
     t.index ["email", "invitable_type", "invitable_id", "invited_by_id"], name: "index_invitations_pending_ghosts", unique: true, where: "status = 'pending' AND suppressed_at IS NOT NULL"
     t.index ["email", "invitable_type", "invitable_id"], name: "index_invitations_pending_live", unique: true, where: "status = 'pending' AND suppressed_at IS NULL"
@@ -303,6 +322,46 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_30_230000) do
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 
+  create_table "stored_files", force: :cascade do |t|
+    t.integer "workspace_id"
+    t.string "holder_type"
+    t.bigint "holder_id"
+    t.integer "uploader_id"
+    t.string "kind", null: false
+    t.string "state", null: false
+    t.string "failure"
+    t.integer "revision", default: 0, null: false
+    t.string "original_content_type"
+    t.string "original_key_fingerprint"
+    t.text "details"
+    t.json "shown_details", default: [], null: false
+    t.json "edits", default: {}, null: false
+    t.text "description"
+    t.integer "width"
+    t.integer "height"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.datetime "processing_started_at"
+    t.integer "copied_from_id"
+    t.string "slot"
+    t.integer "position"
+    t.string "label"
+    t.integer "parent_id"
+    t.integer "copied_by_id"
+    t.datetime "original_removed_at"
+    t.index ["copied_by_id"], name: "index_stored_files_on_copied_by_id"
+    t.index ["copied_from_id"], name: "index_stored_files_on_copied_from_id"
+    t.index ["holder_type", "holder_id", "slot"], name: "index_stored_files_on_holder_type_and_holder_id_and_slot"
+    t.index ["original_key_fingerprint"], name: "index_stored_files_on_original_key_fingerprint"
+    t.index ["parent_id"], name: "index_stored_files_on_parent_id"
+    t.index ["state"], name: "index_stored_files_on_state"
+    t.index ["uploader_id"], name: "index_stored_files_on_uploader_id"
+    t.index ["workspace_id"], name: "index_stored_files_on_workspace_id"
+    t.check_constraint "(holder_type IS NULL) = (holder_id IS NULL)", name: "stored_files_holder_whole"
+    t.check_constraint "kind IN ('image', 'pdf', 'audio', 'video', 'caption')", name: "stored_files_kind_known"
+    t.check_constraint "state IN ('waiting', 'processing', 'ready', 'failed')", name: "stored_files_state_known"
+  end
+
   create_table "user_preferences", force: :cascade do |t|
     t.integer "user_id", null: false
     t.string "theme", default: "system"
@@ -403,6 +462,7 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_30_230000) do
     t.string "join_policy", default: "invite", null: false
     t.datetime "archived_at"
     t.datetime "suspended_at"
+    t.json "file_limits", default: {}, null: false
     t.index ["archived_at"], name: "index_workspaces_on_archived_at"
     t.index ["discarded_at"], name: "index_workspaces_on_discarded_at"
     t.index ["join_policy"], name: "index_workspaces_on_join_policy"
@@ -411,12 +471,15 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_30_230000) do
   end
 
   add_foreign_key "access_requests", "users", column: "admitted_by_id", on_delete: :nullify
+  add_foreign_key "access_requests", "users", column: "declined_by_id", on_delete: :nullify
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "activity_logs", "workspaces"
   add_foreign_key "authentications", "users"
   add_foreign_key "client_accesses", "projects"
   add_foreign_key "client_accesses", "users"
+  add_foreign_key "embeds", "users", column: "creator_id", on_delete: :nullify
+  add_foreign_key "embeds", "workspaces"
   add_foreign_key "invitation_blocks", "users", column: "inviter_id"
   add_foreign_key "invitations", "roles"
   add_foreign_key "invitations", "users", column: "accepted_by_id"
@@ -436,6 +499,11 @@ ActiveRecord::Schema[8.2].define(version: 2026_11_30_230000) do
   add_foreign_key "resources", "users", column: "created_by_id"
   add_foreign_key "roles", "workspaces"
   add_foreign_key "sessions", "users"
+  add_foreign_key "stored_files", "stored_files", column: "copied_from_id", on_delete: :nullify
+  add_foreign_key "stored_files", "stored_files", column: "parent_id"
+  add_foreign_key "stored_files", "users", column: "copied_by_id", on_delete: :nullify
+  add_foreign_key "stored_files", "users", column: "uploader_id", on_delete: :restrict
+  add_foreign_key "stored_files", "workspaces"
   add_foreign_key "user_preferences", "users"
   add_foreign_key "users", "workspaces", column: "personal_workspace_id", on_delete: :nullify
   add_foreign_key "webauthn_challenges", "users"

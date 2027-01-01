@@ -50,10 +50,7 @@ RSpec.describe "Command component accessibility and keyboard operation", type: :
     expect(page).to have_css("[data-controller='command']")
 
     scope = [ "[data-controller='command']" ]
-    expect(axe_clean_in_both_themes?(include: scope)).to(
-      be(true),
-      axe_violations_in_both_themes(include: scope).join("\n")
-    )
+    expect_aaa_in_both_themes(include: scope)
   end
 
   it "open palette passes AAA in both themes (combobox + listbox live)" do
@@ -61,10 +58,7 @@ RSpec.describe "Command component accessibility and keyboard operation", type: :
     open_palette
 
     scope = [ "[data-controller='command']" ]
-    expect(axe_clean_in_both_themes?(include: scope)).to(
-      be(true),
-      axe_violations_in_both_themes(include: scope).join("\n")
-    )
+    expect_aaa_in_both_themes(include: scope)
   end
 
   it "arrows, Home and End move aria-activedescendant while DOM focus stays on the input" do
@@ -158,5 +152,34 @@ RSpec.describe "Command component accessibility and keyboard operation", type: :
     cdp_press(:up)
 
     expect(page).to have_css("#{input_selector}[aria-expanded='false']", visible: :all)
+  end
+
+  it "has items 44px high" do
+    visit preview
+    open_palette
+
+    heights = page.all("[role='option']", count: 4).map { |item| item.evaluate_script("this.offsetHeight") }
+
+    expect(heights).to all(be >= 44)
+  end
+
+  it "shows the last item inside a short window" do
+    with_viewport(ResponsiveViewport::PHONE, 300) do
+      visit preview
+      find("[data-command-value='Invite teammate']", visible: :all).execute_script(<<~JS)
+        for (let number = 1; number <= 12; number++) {
+          const copy = this.cloneNode()
+          copy.removeAttribute("id")
+          copy.textContent = copy.dataset.commandValue = `Invite guest ${number}`
+          this.parentElement.append(copy)
+        }
+      JS
+      open_palette
+
+      cdp_press("End")
+
+      expect(active_option_text).to eq("Invite guest 12")
+      expect(find("[aria-selected='true']").evaluate_script("this.getBoundingClientRect().bottom")).to be <= 300
+    end
   end
 end

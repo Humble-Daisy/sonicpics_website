@@ -84,6 +84,11 @@ en:
           saturday: "Saturday"
           sunday: "Sunday"
         security_reassurance: "Security alerts will always come through."
+        allow_urgent_label: "Let urgent notifications through"
+        allow_urgent_hint: "Urgent notifications are %{names}. Security alerts always come through, whatever this is set to."
+        urgent_names:
+          workspace_member_removed: "a member being removed"
+          workspace_invitation_expiring_soon: "an invitation about to expire"
         empty_days_warning: "No days selected — quiet hours have no effect. Pick at least one day, or disable quiet hours."
       advanced:
         heading: "Advanced"
@@ -201,7 +206,7 @@ en:
       subject: "%{workspace_name} is approaching its %{metric} limit"
       heading: "%{workspace_name} is approaching its %{metric} limit"
       greeting: "Hi %{name},"
-      body: "%{workspace_name} is using %{current} of %{limit} %{metric}. To avoid hitting the cap, consider upgrading your plan or reviewing existing %{metric}."
+      body: "%{workspace_name} is using %{current} of %{limit} %{metric}. At the limit, no more can be added. Review existing %{metric}, or raise the limit if you can."
       action: "Manage %{workspace} settings"
     password_locked:
       subject: "Password sign-in to your account is paused"

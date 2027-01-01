@@ -4,7 +4,7 @@ RSpec.describe "Project edit danger zone", type: :system do
   def sign_in_as_creator_of_project
     creator = create(:user)
     project = create(:project, created_by: creator, name: "Launch Plan")
-    sign_in_via_form(creator)
+    sign_in_via_cookie(creator)
     project
   end
 
@@ -46,8 +46,7 @@ RSpec.describe "Project edit danger zone", type: :system do
       visit edit_workspace_project_path(project.workspace, project)
       click_button I18n.t("workspaces.projects.archive.trigger")
       expect(page).to have_css("dialog[open]")
-      expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-        "Accessibility violations:\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+      expect_aaa_in_both_themes(axe_options)
     end
   end
 
@@ -56,7 +55,7 @@ RSpec.describe "Project edit danger zone", type: :system do
       project = create(:project, created_by: create(:user), name: "Launch Plan")
       viewer = create(:user)
       create(:project_membership, :viewer, project: project, user: viewer)
-      sign_in_via_form(viewer)
+      sign_in_via_cookie(viewer)
 
       visit edit_workspace_project_path(project.workspace, project)
       expect(page).to have_current_path(workspace_path(project.workspace))

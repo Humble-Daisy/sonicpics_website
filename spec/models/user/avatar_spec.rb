@@ -115,14 +115,11 @@ RSpec.describe User, type: :model do
   end
 
   describe "avatar Active Storage validations" do
-    # HEIC/HEIF included: it is the iPhone camera default, so rejecting it
-    # bounces the most common source of an avatar upload. Safe to accept — the
-    # active_storage initializer records that both load and transform under
-    # Vips.block_untrusted(true) after CVE-2026-66066, and Rails converts the
-    # variant to PNG automatically because they are not web_image_content_types.
+    # HEIC/HEIF (the iPhone default) and AVIF are accepted: they load under Vips.block_untrusted(true),
+    # and Rails converts their variants to PNG. See the active_storage initializer.
     it "accepts valid image content types" do
       user = create(:user)
-      %w[image/png image/jpeg image/gif image/webp image/heic image/heif].each do |content_type|
+      %w[image/png image/jpeg image/gif image/webp image/heic image/heif image/avif].each do |content_type|
         user.avatar.attach(io: StringIO.new("fake"), filename: "test.png", content_type: content_type)
         user.valid?
         expect(user.errors[:avatar]).to be_empty, "Expected #{content_type} to be valid"
@@ -152,6 +149,25 @@ RSpec.describe User, type: :model do
       }.to have_enqueued_job(CheckGravatarJob)
     end
 
+    it "does not enqueue CheckGravatarJob when the user's creation rolls back" do
+      allow(CheckGravatarJob).to receive(:enqueue_after_transaction_commit).and_return(false)
+      expect {
+        User.transaction do
+          create(:user)
+          raise ActiveRecord::Rollback
+        end
+      }.not_to have_enqueued_job(CheckGravatarJob)
+    end
+
+    it "enqueues CheckGravatarJob when the new user is saved again before the commit" do
+      allow(CheckGravatarJob).to receive(:enqueue_after_transaction_commit).and_return(false)
+      expect {
+        User.transaction do
+          create(:user).update!(updated_at: 1.minute.from_now)
+        end
+      }.to have_enqueued_job(CheckGravatarJob)
+    end
+
     it "enqueues CheckGravatarJob after email change" do
       user = create(:user)
       expect {
@@ -164,6 +180,22 @@ RSpec.describe User, type: :model do
       expect {
         user.update!(first_name: "Updated")
       }.not_to have_enqueued_job(CheckGravatarJob)
+    end
+
+    it "forgets the old address's Gravatar answer in the save that changes the address" do
+      user = create(:user, :with_gravatar)
+
+      user.update!(email_address: "new-#{SecureRandom.hex(4)}@example.com")
+
+      expect(user.reload.has_gravatar).to be false
+    end
+
+    it "keeps the Gravatar answer when something other than the address changes" do
+      user = create(:user, :with_gravatar)
+
+      user.update!(first_name: "Updated")
+
+      expect(user.reload.has_gravatar).to be true
     end
   end
 

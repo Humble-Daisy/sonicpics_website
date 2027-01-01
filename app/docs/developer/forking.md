@@ -28,10 +28,11 @@ plan to pull template improvements, skip the machinery: clone, delete the
 guide earns its keep when you want upstream fixes and features flowing into
 your app for years.
 
-Two pieces of shared machinery already update the easy way — the design system
-(`modelrails_ui`) and the docs engine (`markdowndocs`) are gems, so improvements
-to them arrive via `bundle update`, no merge involved. The merge workflow covers
-everything else: the application code around the gems.
+The merge also brings improvements to the UI components. Their gem,
+`modelrails_ui`, copies them into `app/components/ui/`, so `bundle update` never
+changes them. The template takes each new version, and `bin/sync` brings it to
+you. To use other components instead, see
+[Using another component library](#using-another-component-library).
 
 ## Start a new app
 
@@ -195,6 +196,10 @@ bin/branch-rules --solo                       # only after the push: the rules t
 git config merge.ours.driver true
 ```
 
+On that first push there is no `origin/main` or `origin/next` to compare with, so
+the pre-push hook checks only the files changed since `template_baseline` in
+`.fork.yml`. If that commit is not in your history, it checks every tracked file.
+
 Then work through the identity-rename table below.
 
 Two things you'll notice afterwards, both intentional:
@@ -256,7 +261,7 @@ find again.
 | Docker image name | `config/deploy.yml` (`image:`) | Must match your registry path |
 | Storage volume names | `config/deploy.yml` (`volumes:`) | Renaming later orphans the old volume — do it before first deploy |
 | Brand strings | `config/locales/en/brand.en.yml` | Product name, description, copyright — fork-owned, one file |
-| Brand colors | `config/locales/en/brand.en.yml`'s visual twin: `app/assets/tailwind/tokens/_brand.css` | Optional — swap the primary palette family here (the file's header says how); re-prove AAA in CI. Pages inside a workspace keep the workspace's own color ([what `_brand.css` does not reach](ui-patterns#what-_brandcss-does-not-reach)) |
+| Brand colors | `config/locales/en/brand.en.yml`'s visual twin: `app/assets/tailwind/tokens/_brand.css` | Optional — swap the primary palette family here (the file's header says how); re-prove AAA in CI. A workspace with no hue of its own follows it ([what `_brand.css` reaches](ui-patterns#what-_brandcss-reaches)) |
 | Brand mark | `app/views/shared/_site_mark.html.erb` (one `<svg>`, nothing else) + the icon set in `public/` | Replace wholesale; keep `fill="currentColor"`, `aria-hidden="true"`, and a `viewBox` with no width/height ([Extending](extending#customizing-the-site-logo)) |
 | Vocabulary | `config/vocabulary.local.yml` | Your names for workspace and project (singular + plural); every template string follows ([i18n](i18n#vocabulary)) |
 | Marketing copy | `config/locales/en/pages.en.yml` + `app/views/pages/` | Fork-owned — rewrite wholesale |
@@ -400,6 +405,7 @@ on every sync.
 | `config/vocabulary.local.yml` | Your product's nouns — any subset; `config/vocabulary.yml` fills the rest ([i18n](i18n#vocabulary)) |
 | `app/helpers/operations/fork_nav_helper.rb` | Your own operations pages for the operations nav, as `[label, path]` pairs |
 | `config/initializers/project_tools.rb` | Register your own project tools (`ProjectTools::Registry.register`) — see [Extending: Project Tools](/docs/developer/extending#project-tools-registry) |
+| `config/stored_files.yml` | Your app's ceilings for uploaded files (size, pixels); a workspace's admins can only lower them, in File limits under workspace settings |
 | `config/required_production_config.local.yml`, `config/credentials/production.local.yml.example` | Your own production inputs, described in the catalog's format (never their values), and the credentials example file generated from them |
 | `README.md` | Your product's README |
 
@@ -627,6 +633,12 @@ If a commit there looks like a fix you want, cherry-pick it after the merge:
 each one, `git add` it, then run `bin/sync` again: it commits the merge, pushes
 and opens the PR.
 
+If the push or the PR then fails, run `bin/sync` again. Your merge is already
+committed on the sync branch, and it carries on from there: it pushes, or only
+opens the PR if the branch got that far. A push can fail with `Connection to
+github.com closed by remote host` when the pre-push checks outlast GitHub's
+idle limit; nothing is lost.
+
 | Conflict in | Resolution |
 | ----------- | ---------- |
 | `CHANGELOG.md` | Never — `bin/sync` keeps yours before it stops |
@@ -634,6 +646,7 @@ and opens the PR.
 | Identity values (`config/deploy.yml` service/image/volumes, `SMTP_*`, `MAIL_FROM`, `RAILS_HOST`; `config/application.rb` module) | Keep your values; take any structural changes around them. Taking theirs on `SMTP_ADDRESS` puts the old host beside your new login, and the boot check can't see that |
 | `Gemfile` | Keep **both** sides' gems, then regenerate the lockfile |
 | `Gemfile.lock` | Never hand-merge: `git checkout --theirs Gemfile.lock`, then `bundle install`, commit the regenerated result |
+| A file you deleted and upstream changed (`modify/delete`) | To keep it deleted, `git rm <path>`. It conflicts again the next time upstream changes it |
 | Behavior (app code, specs, config) | Take theirs — unless you deliberately diverged, in which case consider sending your version upstream instead |
 | Two migrations, same timestamp | Keep both; rename yours to a later timestamp with `git mv`, then re-run `bin/rails db:migrate` |
 | `db/schema.rb` | Never hand-merge: `git checkout --theirs db/schema.rb`, then `bin/rails db:schema:regenerate`, which rebuilds it from both sides' migrations |
@@ -719,8 +732,10 @@ Three guardrails before you open the PR:
   (`"~> 1.0"`); pinning exact versions or git branches conflicts with upstream's
   dependency bumps every sync.
 - **Treat `UI::*` primitives as upstream-owned** — extend by composing new
-  components rather than editing the primitives; the planned design-system
-  update engine will regenerate them.
+  components rather than editing the primitives. Upstream changes them often,
+  and an edit of yours can conflict each time. Let `bin/sync` update them too:
+  running `modelrails_ui:add` on one yourself changes the same file on both
+  sides.
 - **Layouts and shared partials are template-owned but not frozen.** Adding a
   nav link to the header partial is fine — insert lines, don't restructure, so a
   future conflict has one obvious resolution.
@@ -738,9 +753,32 @@ Three guardrails before you open the PR:
   update — it did, three times. The bundler block ignores the gem; a bump is
   a hand PR that diffs each vendored component against the tag it came from
   before regenerating (see [Components](components)). The suite's invariant
-  fails if the ignore is removed. Rails and `rspec-rails` come from git
-  commits too, and are ignored and moved by hand the same way (see
+  fails if the ignore is removed. Rails comes from a git commit too, and
+  is ignored and moved by hand the same way (see
   [Local Development](local-development)).
 - **Fetching a URL a user typed?** Read the outbound-request (SSRF) posture
   in [Security](security) first — the template deliberately ships no
   fetch-by-URL feature, and the first fork that adds one owns the pinning.
+
+### Using another component library
+
+You can build your product's pages with any component library, or none, and
+still take the template's updates. Add the new one; don't remove ours.
+
+- **Leave `app/components/ui/` where it is.** The template's own pages, such as
+  sign-in, settings and members, are built with it.
+- **Put the new library's components in a folder of their own.** New files don't
+  conflict.
+- **Keep the color tokens and the `.btn-*` classes.** The template's pages need
+  them. Point the new library's colors at the same tokens and the two will match.
+- **Check your own pages for accessibility.** The system specs audit each page
+  they finish on, whichever library drew it, so write one for every page you add.
+
+To replace a single component, say the date picker, do the same: build yours
+under a new name and use it on your pages.
+
+Deleting `app/components/ui/` is much more work. You would have to rebuild every
+template page that uses it. After that, each upstream change to a file you
+deleted stops `bin/sync` with a conflict, `merge=ours` doesn't prevent it, and
+new components and their specs keep arriving. If you want none of our components,
+stop syncing instead: delete the `upstream` remote and own everything.

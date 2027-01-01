@@ -23,7 +23,7 @@ RSpec.describe "Dialog component accessibility", type: :system do
   # aria-labelledby target) — not audited here.
   # confirm_destructive renders shared/confirm_dialog, which is an alertdialog
   # (the message is its accessible description); the other two are plain dialogs.
-  { "basic" => "dialog", "with_form" => "dialog", "confirm_destructive" => "alertdialog" }.each do |scenario, role|
+  { "basic" => "dialog", "large" => "dialog", "with_form" => "dialog", "confirm_destructive" => "alertdialog" }.each do |scenario, role|
     it "#{scenario}: opens a modal that passes AAA in both themes" do
       visit "/rails/view_components/ui/dialog_component/#{scenario}"
 
@@ -34,10 +34,7 @@ RSpec.describe "Dialog component accessibility", type: :system do
 
       # Audit the LIVE modal subtree (no color-contrast exclude).
       scope = [ "dialog[open]" ]
-      expect(axe_clean_in_both_themes?(include: scope)).to(
-        be(true),
-        axe_violations_in_both_themes(include: scope).join("\n")
-      )
+      expect_aaa_in_both_themes(include: scope)
     end
   end
 
@@ -61,10 +58,7 @@ RSpec.describe "Dialog component accessibility", type: :system do
       expect(page).to have_css("dialog[role='alertdialog'][open]")
 
       scope = [ "dialog[open]" ]
-      expect(axe_clean_in_both_themes?(include: scope)).to(
-        be(true),
-        axe_violations_in_both_themes(include: scope).join("\n")
-      )
+      expect_aaa_in_both_themes(include: scope)
     end
 
     it "closes on the native Escape (cancel) path" do

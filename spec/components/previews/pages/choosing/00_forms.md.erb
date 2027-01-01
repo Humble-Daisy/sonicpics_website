@@ -16,6 +16,8 @@ primitive directly when you're outside a form or building something custom.
 | `textarea`       | multi-line free text — comments, descriptions, notes                   | `input`           |
 | `floating_label` | a compact field whose label starts inside and floats on focus/value    | `input` + `label` |
 | `search_input`   | a standalone search/filter box with a built-in accessible name         | `input`           |
+| `wysiwyg`        | text with bold, links or lists in it                                   | `textarea`        |
+| `sensitive_input` | a password, a token or an API key the person may need to check         | `copy` (a value they only take away) |
 
 <%= embed UI::InputComponentPreview %>
 
@@ -37,6 +39,7 @@ primitive directly when you're outside a form or building something custom.
 | `select`      | a single choice from a short, known list                    | `combobox`              |
 | `combobox`    | a long list that needs type-to-filter                       | `select`; `command` (Actions section, ⌘K launcher) |
 | `radio_group` | a small fixed set where every option stays visible          | `select`                |
+| `autocomplete` | any answer is fine, and suggestions save typing            | `combobox` (the answer must be in the list) |
 
 <%= embed UI::SelectComponentPreview %>
 
@@ -49,6 +52,7 @@ primitive directly when you're outside a form or building something custom.
 | `toggle`       | a standalone pressed/unpressed action button                   | `checkbox` / `switch`  |
 | `toggle_group` | related toggles with single- or multi-active enforcement       | `toggle`               |
 | `chip_group`   | a multi-select the SERVER stores — chips that post with the form | `toggle_group`       |
+| `tag_group`    | what is chosen already, as tags the person can remove          | `chip_group` (the whole set stays in view) |
 
 <%= embed UI::SwitchComponentPreview %>
 
@@ -67,8 +71,11 @@ primitive directly when you're outside a form or building something custom.
 | Component    | Reach for it when                                                            | Otherwise →               |
 |--------------|-------------------------------------------------------------------------------|---------------------------|
 | `label`      | captioning a control via `for:` (self-labelling `checkbox`/`radio_group` don't need it) | —              |
+| `input_group` | a control with a unit, an icon or a button attached — "$", "kg", Apply | `form_field` with `hint:` |
 | `form_builder` | the default form builder for any `form_with model:` — labels, hints, errors, and ARIA wiring, all built in | `form_field` (outside a model-backed form) |
+| `fieldset`   | several fields that answer one question, under a visible name — an address, a card | `field_group` (space only) |
 | `form_field` | hand-composing a one-off labelled field with hint/error ARIA wiring           | `form_with` (the Rails form builder) |
+| `field_group` | even space between the fields, fieldsets and separators of a form | `fieldset` (when the group needs a name) |
 | `file_input` | an upload control with AAA styling + ARIA (inside `form_with`: `f.file_field`) | —                        |
 | `form_draft` | recovering unsaved form input after crashes or timeouts                       | —                        |
 | `error_summary` | announcing every validation error together, focused on submit (`f.error_summary`) | the field-level error paragraph alone |
@@ -79,6 +86,7 @@ primitive directly when you're outside a form or building something custom.
 
 | Component | Reach for it when                                                                              | Otherwise →        |
 |-----------|--------------------------------------------------------------------------------------------------|--------------------|
+| `quote`   | text on the page that people answer in a field — a post, a comment — all of it or the part they select | `copy` (to take it elsewhere) |
 | `copy`    | a readonly value the user needs to paste elsewhere — a share link, a token, an ID — with an announced copied/failed confirmation | `input` (editable) |
 
 <%= embed UI::CopyComponentPreview %>

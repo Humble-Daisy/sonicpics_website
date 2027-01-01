@@ -23,6 +23,10 @@ Email changes use a **two-email verification flow** to prevent account hijacking
 3. A **notification email** is sent to the *old* address so you know a change was requested.
 4. Click the verification link to confirm. The old email is replaced atomically.
 
+If the new address already belongs to an account, no link arrives there, and the page does not say so.
+
+You can ask for 5 changes in 3 minutes. One address is sent at most 3 links an hour, and each new request replaces the link in any earlier email.
+
 You can cancel a pending email change from the profile page at any time. If the token expires, simply request the change again.
 
 **Model method:** `User::EmailChange#initiate!(new_email)` sets the pending fields; the controller dispatches both mailers.
@@ -54,6 +58,8 @@ Some account changes ask you to confirm it's really you before they go through, 
 
 You confirm with whatever you have — your password, a passkey, or a one-time code emailed to you and entered on the page. The confirmation lasts about 15 minutes, so a burst of changes only prompts you once.
 
+If the emailed code is your only way to confirm, it's sent as soon as you try to make the change. Once you've confirmed, make the change again: the first try was stopped, not saved. A passkey's nickname, or a new name and email address on your profile, are still filled in. A password has to be typed again.
+
 ## Avatar / Profile Photo
 
 **Routes:**
@@ -77,8 +83,8 @@ The identity picker modal lets you choose between:
 1. Select or drag an image file.
 2. The cropper opens with a 1:1 aspect ratio overlay.
 3. Adjust zoom and position, then save.
-4. Two attachments are stored: `avatar` (cropped) and `avatar_original` (full image for re-cropping).
-5. Crop coordinates are preserved in the original's blob metadata.
+4. The cropped picture is stored as your avatar. The full image is kept, encrypted, so you can crop it again.
+5. Your crop is remembered with the full image.
 
 ### Color Picker
 

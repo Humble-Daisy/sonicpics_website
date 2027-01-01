@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { TypeAhead, nextActive } from "keyboard/keyboard_nav"
 import * as topLayer from "overlays/top_layer"
 
 // Nested menu inside a `menu` controller. Deliberately a DISTINCT identifier: the
@@ -13,8 +14,23 @@ export default class extends Controller {
   static targets = ["trigger", "panel", "item"]
   static values = { open: { type: Boolean, default: false } }
 
+  connect() {
+    document.addEventListener("focusin", this.#closeForAnotherItem)
+    this._typeAhead = new TypeAhead()
+  }
+
   disconnect() {
+    document.removeEventListener("focusin", this.#closeForAnotherItem)
+    this._typeAhead.cancel()
     if (this.closeTimer) clearTimeout(this.closeTimer)
+  }
+
+  // A panel arrives closed from a refresh, or open but out of the top layer from Turbo's page cache.
+  panelTargetConnected(panel) {
+    topLayer.disable(panel)
+    panel.hidden = true
+    this.openValue = false
+    if (this.hasTriggerTarget) this.triggerTarget.setAttribute("aria-expanded", "false")
   }
 
   toggle(event) {
@@ -55,6 +71,13 @@ export default class extends Controller {
     this.close({ restoreFocus: false })
   }
 
+  // The mouse can open this while focus is elsewhere in the parent menu, and stay on it.
+  #closeForAnotherItem = ({ target }) => {
+    if (this.element.contains(target)) return
+
+    if (this.element.closest("[role=menu]")?.contains(target)) this.close()
+  }
+
   // Hovering away closes after a beat so the pointer can cross the gap between the
   // sub-trigger and its panel without the submenu vanishing.
   scheduleClose() {
@@ -80,23 +103,37 @@ export default class extends Controller {
 
     switch (event.key) {
       case "ArrowDown":
-        event.preventDefault()
-        event.stopPropagation()
-        this.focusItem(items[(current + 1) % items.length])
-        break
       case "ArrowUp":
+      case "Home":
+      case "End":
         event.preventDefault()
         event.stopPropagation()
-        this.focusItem(items[(current - 1 + items.length) % items.length])
+        this.focusItem(nextActive(items, current, event.key))
         break
       case "ArrowLeft":
       case "Escape":
+        if (event.defaultPrevented) return // a tooltip on top took it
         // Stop here so the parent menu keeps its own Escape handling for its own layer.
         event.preventDefault()
         event.stopPropagation()
         this.close({ restoreFocus: true })
         break
+      case "Enter":
+      case " ":
+        break
+      default:
+        if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          event.stopPropagation()
+          this.typeAhead(event.key)
+        }
     }
+  }
+
+  typeAhead(char) {
+    this._typeAhead.push(char)
+
+    const items = this.enabledItems
+    this.focusItem(items[this._typeAhead.match(items, Math.max(0, items.indexOf(document.activeElement)))])
   }
 
   activate(event) {
@@ -105,6 +142,12 @@ export default class extends Controller {
       return
     }
     this.close()
+    this.#parentMenu?.close()
+  }
+
+  get #parentMenu() {
+    const element = this.element.closest("[data-controller~='menu']")
+    return element && this.application.getControllerForElementAndIdentifier(element, "menu")
   }
 
   get enabledItems() {

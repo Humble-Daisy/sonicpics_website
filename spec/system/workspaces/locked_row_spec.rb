@@ -6,7 +6,7 @@ RSpec.describe "Locked workspace row", type: :system do
     workspace = create(:workspace, name: "Frozen Co")
     create(:membership, :owner, user: owner, workspace: workspace)
     workspace.suspend!
-    sign_in_via_form(owner)
+    sign_in_via_cookie(owner)
   end
 
   it "renders the locked notice with a Contact support action instead of workspace actions" do
@@ -26,7 +26,6 @@ RSpec.describe "Locked workspace row", type: :system do
     sign_in_owning_suspended_workspace
 
     visit workspaces_path
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "Accessibility violations:\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
   end
 end

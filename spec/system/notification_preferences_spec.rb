@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe "Notification preferences", type: :system do
   def sign_in_with_preferences
     user = create(:user, password: "SecureP@ssw0rd123!")
-    sign_in_via_form(user)
+    sign_in_via_cookie(user)
     user.preferences!.update!(timezone: "America/New_York") # one row, never a racing second (#884)
     # Sign-in dispatches a SignInFromNewDeviceNotifier; clearing keeps the
     # bell-tooltip DND test deterministic about the unread count.
@@ -176,18 +176,17 @@ RSpec.describe "Notification preferences", type: :system do
       visit edit_settings_notification_preferences_path
 
       toggle_id = find(:field, name: "notification_preferences[quiet_hours][enabled]", visible: :all)[:id]
-      toggle_label = find(:label, for: toggle_id, match: :first, visible: :all)
 
       knob_left_js = <<~JS
         document.getElementById('#{toggle_id}')
-                .closest('label')
-                .querySelector('span > span:last-of-type')
+                .parentElement
+                .querySelector('span:last-of-type')
                 .getBoundingClientRect().left
       JS
 
       initial_x = page.evaluate_script(knob_left_js)
 
-      toggle_label.click
+      find(:field, id: toggle_id).click
 
       # Poll on the suite-owned wait budget, not a private 2s — a CSS
       # transition's rect change is not Capybara-retryable, and a sibling
@@ -405,6 +404,52 @@ RSpec.describe "Notification preferences", type: :system do
       expect(page).to have_css("#notifications-live", text: I18n.t("notifications.preferences.update.saved_announcement"), visible: :all)
       expect(user.preferences.reload.notification_preferences["retention_days"]).to eq(options[2])
       expect(preference_patches - before).to eq(1)
+    end
+  end
+
+  describe "urgent notifications through quiet hours" do
+    def allow_urgent_field = find(:field, name: "notification_preferences[quiet_hours][allow_urgent]", visible: :all)
+
+    def with_quiet_hours(user, enabled:, allow_urgent: true)
+      user.preferences!.update!(
+        notification_preferences: user.preferences.notification_preferences.merge(
+          "quiet_hours" => { "enabled" => enabled, "allow_urgent" => allow_urgent }
+        )
+      )
+    end
+
+    it "shows the switch only while quiet hours are on" do
+      user = sign_in_with_preferences
+      with_quiet_hours(user, enabled: false)
+      visit edit_settings_notification_preferences_path
+
+      expect(page).to have_no_text(I18n.t("notifications.preferences.quiet_hours.allow_urgent_label"))
+
+      enabled_id = find(:field, name: "notification_preferences[quiet_hours][enabled]", visible: :all)[:id]
+      find(:label, for: enabled_id, match: :first, visible: :all).click
+
+      expect(page).to have_text(I18n.t("notifications.preferences.quiet_hours.allow_urgent_label"))
+    end
+
+    it "persists false when the switch is turned off" do
+      user = sign_in_with_preferences
+      with_quiet_hours(user, enabled: true)
+      visit edit_settings_notification_preferences_path
+
+      find(:label, for: allow_urgent_field[:id], match: :first, visible: :all).click
+
+      expect(page).to have_css("#notifications-live",
+        text: I18n.t("notifications.preferences.update.saved_announcement"), visible: :all)
+      expect(user.preferences.reload.notification_preferences.dig("quiet_hours", "allow_urgent")).to eq(false)
+    end
+
+    it "passes axe-core at WCAG 2.2 AAA in both themes with the switch showing" do
+      user = sign_in_with_preferences
+      with_quiet_hours(user, enabled: true)
+      visit edit_settings_notification_preferences_path
+
+      expect(page).to have_text(I18n.t("notifications.preferences.quiet_hours.allow_urgent_label"))
+      expect_aaa_in_both_themes(axe_options)
     end
   end
 end

@@ -84,7 +84,7 @@ class WorkspacesController < ApplicationController
   def update
     authorize @workspace, policy_class: Workspaces::ProfilePolicy
 
-    result = @workspace.identity.apply(**identity_update_params)
+    result = WorkspaceIdentity.new(@workspace, by: Current.user).apply(**identity_update_params)
     # Crop save (file present) keeps the modal open; hub save closes it.
     @close_modal = identity_update_params[:image].blank?
 
@@ -102,6 +102,7 @@ class WorkspacesController < ApplicationController
     else
       respond_to do |format|
         format.turbo_stream { render turbo_stream: error_toast(result.error_message), status: :unprocessable_content }
+        format.json { render json: { error: result.error_message }, status: :unprocessable_content }
         format.html { render :edit, status: :unprocessable_content }
       end
     end
@@ -109,6 +110,10 @@ class WorkspacesController < ApplicationController
 
   def destroy
     authorize @workspace
+    unless params[:confirm_name].to_s.strip == @workspace.name
+      return redirect_to edit_workspace_settings_path(@workspace), alert: t(".name_mismatch")
+    end
+
     @workspace.discard!
     redirect_to workspaces_path, notice: t(".success")
   end

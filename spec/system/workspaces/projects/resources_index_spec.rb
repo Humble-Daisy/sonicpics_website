@@ -12,13 +12,12 @@ RSpec.describe "Resources index", type: :system do
     workspace = user.workspaces.sole
     project = create(:project, workspace: workspace, created_by: user)
     create(:resource, project: project, title: "Kickoff notes")
-    sign_in_via_form(user)
+    sign_in_via_cookie(user)
 
     visit workspace_project_resources_path(workspace, project)
     expect(page).to have_link("Kickoff notes")
 
     page.find("li", text: "Kickoff notes").hover
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "Accessibility violations:\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
   end
 end

@@ -78,6 +78,7 @@ en:
       rate_limited: "Too many requests. Please try again later."
     destroy:
       success: "%{Workspace} deleted."
+      name_mismatch: "That isn't the %{workspace}'s name, so nothing was deleted."
       trigger: "Delete permanently"
       title: "Delete this %{workspace} for good?"
       confirm: "This can't be undone. The %{workspace} and everything in it will be gone."
@@ -163,10 +164,22 @@ en:
         max_projects_label: "Maximum %{projects}"
         plan_label: "Plan"
         submit: "Save settings"
+        storage:
+          label: "Files"
+          used: "%{used} used"
+          used_of: "%{used} of %{limit} used"
+          nearly_full: "Storage is nearly full."
+          full: "Storage is full, so new files can't be added."
+          description: "Each file keeps its original as well as the copy people see, and both count."
+          deleted_frees:
+            one: "A deleted %{project} or document frees its space after %{count} day. To free it sooner, remove its files before you delete it."
+            other: "A deleted %{project} or document frees its space after %{count} days. To free it sooner, remove its files before you delete it."
+          deleted_kept: "Deleting a %{project} or document doesn't free space. Remove its files first."
         sections:
           identity_title: "Identity"
           identity_submit: "Save identity"
           capacity_title: "Capacity"
+          storage_title: "Storage"
           danger_zone_title: "Danger zone"
           danger_zone_description: "Archive this %{workspace} to put it away — you can restore it anytime. Deleting is permanent."
       join_policy:

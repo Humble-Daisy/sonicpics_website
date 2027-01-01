@@ -18,7 +18,7 @@ RSpec.describe "Deleting a project resource", type: :system do
     it "deletes it from its page, through a confirm dialog" do
       resource = kickoff_notes
       project = resource.project
-      sign_in_via_form(resource.created_by)
+      sign_in_via_cookie(resource.created_by)
 
       visit workspace_project_resource_path(project.workspace, project, resource)
       click_button I18n.t("workspaces.projects.resources.show.delete")
@@ -36,15 +36,14 @@ RSpec.describe "Deleting a project resource", type: :system do
     it "passes axe AAA with the delete dialog open, both themes" do
       resource = kickoff_notes
       project = resource.project
-      sign_in_via_form(resource.created_by)
+      sign_in_via_cookie(resource.created_by)
       axe_options = { runOnly: { type: "tag", values: [ "wcag2aaa" ] } }
 
       visit workspace_project_resource_path(project.workspace, project, resource)
       click_button I18n.t("workspaces.projects.resources.show.delete")
       expect(page).to have_css("dialog[open]")
 
-      expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-        "Accessibility violations:\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+      expect_aaa_in_both_themes(axe_options)
     end
   end
 
@@ -52,7 +51,7 @@ RSpec.describe "Deleting a project resource", type: :system do
     it "offers no Delete" do
       resource = kickoff_notes
       project = resource.project
-      sign_in_via_form(add_project_viewer(project))
+      sign_in_via_cookie(add_project_viewer(project))
 
       visit workspace_project_resource_path(project.workspace, project, resource)
 
@@ -66,7 +65,7 @@ RSpec.describe "Deleting a project resource", type: :system do
     it "offers Delete but not Edit" do
       resource = kickoff_notes
       project = resource.project
-      sign_in_via_form(add_project_viewer(project, workspace_role: :owner))
+      sign_in_via_cookie(add_project_viewer(project, workspace_role: :owner))
 
       visit workspace_project_resource_path(project.workspace, project, resource)
 

@@ -20,13 +20,14 @@
           <div class="action-group">
             <div data-controller="modal" class="inline">
               <button type="button"
-                      class="btn-touch-target btn-text text-sm focus-ring"
+                      class="btn-touch-target btn-text btn-text-interactive text-sm focus-ring"
                       aria-label="<%= t("settings.invitation_blocks.index.allow_aria_label", sender: sender) %>"
                       data-action="click->modal#open">
                 <%= t("settings.invitation_blocks.index.allow_button") %>
               </button>
               <%# Not the partial's :danger default: this undoes a block. %>
               <%= render "shared/confirm_dialog",
+                        id: dom_id(block, :allow),
                         title: t("settings.invitation_blocks.index.allow_title", sender: sender),
                         message: t("settings.invitation_blocks.index.allow_message"),
                         confirm_text: t("settings.invitation_blocks.index.allow_button"),

@@ -1,6 +1,9 @@
 module Authenticatable
   extend ActiveSupport::Concern
 
+  # Development names it after the server's port (#2039); every other environment keeps session_id.
+  def self.session_cookie = Rails.configuration.x.session_cookie.presence || :session_id
+
   included do
     before_action :require_authentication
     helper_method :authenticated?
@@ -38,7 +41,7 @@ module Authenticatable
     end
 
     def find_session_by_cookie
-      token = cookies.signed[:session_id]
+      token = cookies.signed[Authenticatable.session_cookie]
       return unless token
 
       session = Session.find_by(id: token)
@@ -54,7 +57,7 @@ module Authenticatable
       # revoked. Drop the stale cookie and remember it so request_authentication
       # can tell the user why they landed on sign-in (an announced flash), rather
       # than silently dumping them on a login form.
-      cookies.delete(:session_id)
+      cookies.delete(Authenticatable.session_cookie)
       @stale_session_cookie = true
       nil
     end
@@ -107,7 +110,7 @@ module Authenticatable
         last_active_at: Time.current, reauthenticated_at: Time.current
       ).tap do |session|
         Current.session = session
-        cookies.signed[:session_id] = {
+        cookies.signed[Authenticatable.session_cookie] = {
           value: session.id, httponly: true, same_site: :lax,
           expires: Session.absolute_timeout.from_now
         }
@@ -152,26 +155,18 @@ module Authenticatable
     # this stack; anything else is a real bug and propagates (#305).
     # See /docs/developer/application-flows (Best-effort side work at sign-in).
     def detect_and_record_new_device(user)
-      ua = request.user_agent.to_s
-      os = parse_os_from_user_agent(ua)
+      ua = Current.session.user_agent.to_s
+      device = SignInDevice.new(ua)
+      os = device.digest_os
 
-      # record_browser! runs before anything that can raise: if the audit
-      # write below fails, the browser is still marked seen, so the failure
-      # costs this one sign-in's row/alert rather than re-detecting (and
-      # re-alerting) on every subsequent sign-in from the same browser.
+      # Before anything that can raise, or a failed audit write re-alerts on every sign-in.
       new_browser = !user.seen_browser?(ua, os)
       user.record_browser!(ua, os)
 
       if new_browser
-        # Best-effort tier, unlike the strict in-transaction password/passkey
-        # audit rows: the Session row is already the primary sign-in record,
-        # so this row is corroboration, written inside this method's rescue.
         ActivityLog.record_security_event!(action: "user.signed_in_new_device", user: user,
-                                          metadata: { os: os })
+                                          metadata: { os: os, device: device.label })
 
-        # The flag gates the ALERT only; the audit row above always writes,
-        # so detection history survives a fork toggling notifications off
-        # (sessions.rb).
         if Rails.configuration.x.session.new_device_notification
           SignInFromNewDeviceNotifier.with(record: user, user_agent: ua, os: os).deliver(user)
         end
@@ -180,22 +175,9 @@ module Authenticatable
       Rails.logger.warn("[new-device-detection] swallowed error for user=#{user.id}: #{e.class}: #{e.message}")
     end
 
-    # Digest inputs: renaming one re-alerts every user on that platform; iOS precedes
-    # Mac. Pinned by spec/requests/known_device_os_labels_spec.rb (#643).
-    def parse_os_from_user_agent(user_agent)
-      case user_agent
-      when /iPhone|iPad|iPod/      then "iOS"
-      when /Android/               then "Android"
-      when /Windows/               then "Windows"
-      when /Macintosh|Mac OS X/    then "Macintosh"
-      when /Linux/                 then "Linux"
-      else                              "Other"
-      end
-    end
-
     def sync_theme_cookie_to_preferences(user)
-      cookie_theme = cookies[:theme]
-      return unless cookie_theme.present? && %w[light dark system].include?(cookie_theme)
+      cookie_theme = cookies[:theme].presence_in(UserPreferences.themes.keys)
+      return unless cookie_theme
 
       preferences = user.preferences!
       preferences.update!(theme: cookie_theme) if preferences.theme != cookie_theme
@@ -203,6 +185,6 @@ module Authenticatable
 
     def terminate_session
       Current.session.destroy
-      cookies.delete(:session_id)
+      cookies.delete(Authenticatable.session_cookie)
     end
 end
