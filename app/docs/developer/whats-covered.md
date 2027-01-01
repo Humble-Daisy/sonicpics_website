@@ -192,8 +192,8 @@ app does what the line says, or leaves it to you, and no test checks it.
   Tests: `spec/code_smells/uploads_are_sealed_spec.rb`,
   `spec/models/stored_file/original_spec.rb`
 - **[One workspace filling the
-  disk](/docs/developer/files-setup#limit-how-much-is-stored).** You can set
-  how much each workspace may keep.
+  disk](/docs/developer/files-setup#limit-how-much-is-stored).** Each
+  workspace can keep 10 GB. You can change the number.
   Test: `spec/models/workspace/storage_spec.rb`
 - **[A video site tracking readers](/docs/developer/embeds#the-player).**
   Nothing is asked of the video site until the reader opens the player.
