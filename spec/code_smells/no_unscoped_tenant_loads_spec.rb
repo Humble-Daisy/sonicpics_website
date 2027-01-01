@@ -1,36 +1,8 @@
 require "rails_helper"
 
-# Tenant isolation in this template is compositional, not ambient. `Tenanted`
-# installs NO `default_scope` (see app/docs/developer/extending.md), so a
-# workspace-scoped record stays in-workspace only because request-context code
-# resolves it THROUGH the request's workspace — `@workspace.projects.find_by!(...)`,
-# never `Project.find(params[:id])`. A direct class-level single-record load
-# reaches across every workspace and hands a foreign record to the policy
-# layer, where a user's role in THEIR workspace can authorize action on it
-# (ApplicationPolicy#can? keys off Current.workspace). ApplicationPolicy carries
-# a runtime guard against that, but the guard is defense-in-depth; the load
-# itself is the smell, and this spec fails the suite when one appears.
-#
-# Scope (broadened for SEC-13; still deliberately false-positive-free):
-#   * CONTROLLERS, HELPERS, and VIEWS are scanned — everything that runs in
-#     request context, where ambient `Current.workspace` makes the footgun
-#     sharp. Jobs/services/mailers stay exempt: they legitimately cross
-#     workspaces and establish context explicitly (a documented Tenanted
-#     exception).
-#   * Forbidden: class-level single-record loads — the finders
-#     find / find_by / find_by! / find_by_* / sole / find_sole_by, AND a
-#     class-level `.where(...)` chained to a single-record terminal
-#     (.first/.take/.sole/.last) on the same line. A bare `.where(...)` is
-#     still allowed: it returns a relation the caller must scope, and the
-#     clientside area's safe pattern is exactly
-#     `Project.where(id: accessible_project_ids).find_by(slug:)`.
-#     Known limitation: a where-chain split across lines, or a where→find_by
-#     on an UNSAFE id set, is beyond a line regex — the runtime policy guard
-#     remains the backstop for those.
-#
-# The Tenanted model list is discovered at runtime, so a fork that adds
-# `include Tenanted` to a new model is covered automatically — no edit here.
-RSpec.describe "Request-context code never loads Tenanted records unscoped" do
+# A record a workspace owns is loaded through the request's workspace, never by its class: /docs/developer/extending (Cross-workspace queries).
+# Known gaps: a where-chain split across lines, and a where on an unsafe set of ids. The policy guard is the backstop.
+RSpec.describe "Request-context code never loads a workspace's records unscoped" do
   def self.finder_pattern(model_name)
     /\b#{Regexp.escape(model_name)}\.(find(_by\w*)?!?|sole\b|find_sole_by!?)\s*[(\s]/
   end
@@ -39,9 +11,34 @@ RSpec.describe "Request-context code never loads Tenanted records unscoped" do
     /\b#{Regexp.escape(model_name)}\.where\b[^\n]*\.(first!?|take!?|sole|last!?)\b/
   end
 
+  # Every model with a path to a workspace: its own column, an owner that has one, or the record that holds it.
+  def workspace_owned_models
+    Rails.application.eager_load!
+    models = ApplicationRecord.descendants.reject(&:abstract_class?)
+    owned = [ Workspace ]
+    loop do
+      found = (models - owned).select { |model| owned_by_one_of?(owned, model) }
+      return owned - [ Workspace ] if found.empty?
+
+      owned += found
+    end
+  end
+
+  # A polymorphic owner may be anything, so it counts.
+  def owned_by_one_of?(owned, model)
+    owners = model.reflect_on_all_associations(:belongs_to)
+    holders = model.reflect_on_all_associations(:has_one).select { |one| one.options[:as] }
+    owners.any? { |owner| owner.polymorphic? || owner.klass.in?(owned) } || holders.any? { |holder| holder.klass.in?(owned) }
+  end
+
+  # Loads whose key is a secret the app gave out, which names the record better than a workspace could.
+  def by_secret?(line) = line.match?(/\.find_by(_token_for!?\(|!?\(token:)/)
+
   def scan_source(source, model_names)
     violations = []
     source.each_line.with_index(1) do |line, lineno|
+      next if by_secret?(line)
+
       model_names.each do |name|
         if line.match?(self.class.finder_pattern(name)) ||
            line.match?(self.class.where_single_record_pattern(name))
@@ -81,32 +78,47 @@ RSpec.describe "Request-context code never loads Tenanted records unscoped" do
         "@workspace.projects.find_by!(slug: params[:slug])",
         "Project.where(workspace: @workspace)",
         "Project.where(id: accessible_project_ids).find_by(slug: params[:id])",
-        "current_workspace.projects.first"
+        "current_workspace.projects.first",
+        'Project.find_signed(params[:id], purpose: :project)',
+        "Project.find_by(token: params[:token])",
+        "Project.find_by_token_for(:invite, params[:token])"
       ].each do |good|
         expect(scan_source("x = #{good}\n", [ "Project" ])).to be_empty, "false positive on: #{good}"
       end
     end
   end
 
-  it "resolves workspace-scoped records through the request's workspace" do
-    Rails.application.eager_load!
-    tenant_models = ApplicationRecord.descendants.select { |m| m.include?(Tenanted) }
-    expect(tenant_models).not_to be_empty, "expected at least one Tenanted model (e.g. Project)"
-    model_names = tenant_models.map(&:name)
+  it "watches the models a workspace owns directly, through a project, and through the record that holds them" do
+    watched = workspace_owned_models
 
+    expect(watched).to include(Project, Membership, StoredFile, Embed, WorkspaceJoinLink, Resource, ProjectMembership, ClientAccess, Document, Invitation)
+    expect(watched).not_to include(User, Session, Workspace)
+  end
+
+  it "resolves workspace-owned records through the request's workspace" do
+    # The signed token in the line above it names the file, and the policy answers for its uploader.
+    reviewed = [ "app/controllers/stored_files/uploads_controller.rb: StoredFile.find(declared.stored_file_id)" ]
+    model_names = workspace_owned_models.map(&:name)
+
+    # An operator works above the workspaces, and operations/area_spec.rb keeps everyone else out.
     request_context_files =
-      Dir.glob(Rails.root.join("app/controllers/**/*.rb")) +
+      Dir.glob(Rails.root.join("app/controllers/**/*.rb")).grep_v(%r{/controllers/operations/}) +
       Dir.glob(Rails.root.join("app/helpers/**/*.rb")) +
       Dir.glob(Rails.root.join("app/views/**/*.erb"))
 
+    used = []
     violations = request_context_files.each_with_object([]) do |path, acc|
-      scan_source(File.read(path), model_names).each do |lineno, name|
-        acc << "#{path.sub("#{Rails.root}/", '')}:#{lineno}  (#{name} loaded unscoped)"
+      file = path.delete_prefix("#{Rails.root}/")
+      source = File.read(path)
+      scan_source(source, model_names).each do |lineno, name|
+        excused = reviewed.find { |entry| entry.start_with?("#{file}: ") && source.lines[lineno - 1].include?(entry.delete_prefix("#{file}: ")) }
+        excused ? used << excused : acc << "#{file}:#{lineno}  (#{name} loaded unscoped)"
       end
     end
 
+    expect(used).to match_array(reviewed), "reviewed loads that are gone: #{(reviewed - used).join(', ')}"
     expect(violations).to be_empty, <<~MSG
-      Unscoped Tenanted-record load(s) found in #{violations.size} request-context location(s):
+      Unscoped load(s) of a workspace's records found in #{violations.size} request-context location(s):
 
       #{violations.join("\n")}
 
