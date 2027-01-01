@@ -4,7 +4,7 @@ ruby file: ".tool-versions"
 
 # Rails main at a full commit, moved by hand; Dependabot ignores it.
 # See /docs/developer/architecture (Rails comes from a pinned commit).
-gem "rails", github: "rails/rails", ref: "7a78da5a5576d7ab7549b10fb13156788478ba35"
+gem "rails", github: "rails/rails", ref: "2b5bb109106e129bd59ae377140ccea8cd35ba37"
 # Security floor: resolv < 0.7.2 carries CVE-2026-80212. Ruby 4.0.9 ships 0.7.2
 # as the default gem; the pin keeps a fork's fresh resolve from landing below it.
 gem "resolv", ">= 0.7.2"
@@ -51,7 +51,7 @@ gem "addressable", "~> 2.10"
 
 # `ui :markdown` and the colors of `ui :code_block`. markdowndocs brings them too,
 # but a fork may drop it, and both components fall back to plain text without a word.
-gem "commonmarker", "~> 3.0"
+gem "commonmarker", "~> 3.1"
 gem "rouge", "~> 4.0"
 
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
@@ -79,7 +79,7 @@ gem "ruby-vips", require: false
 gem "active_storage_validations"
 gem "activestorage-hotcell-client"
 # The object_storage service in config/storage.yml; without it production can't upload its database backups.
-gem "aws-sdk-s3", "~> 1.249", require: false
+gem "aws-sdk-s3", "~> 1.250", require: false
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
@@ -97,7 +97,7 @@ group :development, :test do
   # Detects missing and unused locale keys. Driven from spec/i18n_spec.rb so it
   # runs in the normal suite rather than as a separate CI step that Lefthook
   # would have to mirror.
-  gem "i18n-tasks", "~> 1.0", require: false
+  gem "i18n-tasks", "~> 1.3", require: false
 
   # bin/release: the next → release/<name> → main flow [https://github.com/dschmura/release_flow]
   gem "release_flow", "~> 0.3.0", require: false
