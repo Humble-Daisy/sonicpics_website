@@ -4,7 +4,7 @@ ruby file: ".tool-versions"
 
 # Rails main at a full commit, moved by hand; Dependabot ignores it.
 # See /docs/developer/architecture (Rails comes from a pinned commit).
-gem "rails", github: "rails/rails", ref: "7a78da5a5576d7ab7549b10fb13156788478ba35"
+gem "rails", github: "rails/rails", ref: "2b5bb109106e129bd59ae377140ccea8cd35ba37"
 # Security floor: resolv < 0.7.2 carries CVE-2026-80212. Ruby 4.0.9 ships 0.7.2
 # as the default gem; the pin keeps a fork's fresh resolve from landing below it.
 gem "resolv", ">= 0.7.2"
@@ -27,6 +27,8 @@ gem "tailwindcss-rails"
 
 # Use Active Model has_secure_password [https://guides.rubyonrails.org/active_model_basics.html#securepassword]
 gem "bcrypt", "~> 3.1.7"
+# New password digests are Argon2; older BCrypt digests still verify: /docs/developer/security
+gem "argon2", "~> 2.3"
 
 # Auth: OAuth providers and password breach checking
 gem "webauthn", "~> 3.5"
@@ -40,12 +42,17 @@ gem "pagy"
 gem "markdowndocs", "~> 0.12"
 
 # User-facing notifications (in-app, email, digest) — see `app/notifiers/`.
-gem "noticed", "~> 3.2"
+gem "noticed", "~> 3.3"
 
 # IDN punycode conversion for email domain canonicalization (EmailNormalizer).
 # Already pulled in transitively by capybara/webmock in test, but those are
 # dev/test-only — so we declare it explicitly for production.
 gem "addressable", "~> 2.10"
+
+# `ui :markdown` and the colors of `ui :code_block`. markdowndocs brings them too,
+# but a fork may drop it, and both components fall back to plain text without a word.
+gem "commonmarker", "~> 3.1"
+gem "rouge", "~> 4.0"
 
 # Windows does not include zoneinfo files, so bundle the tzinfo-data gem
 gem "tzinfo-data", platforms: %i[ windows jruby ]
@@ -65,14 +72,14 @@ gem "kamal", require: false
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 2.2"
+gem "image_processing", "~> 2.3"
 # Variants run in this process while the Hot Cell is off (config/initializers/hotcell.rb), so ruby-vips
 # and the libvips system library stay. Active Storage's engine loads it at boot, whatever require says.
 gem "ruby-vips", require: false
 gem "active_storage_validations"
 gem "activestorage-hotcell-client"
 # The object_storage service in config/storage.yml; without it production can't upload its database backups.
-gem "aws-sdk-s3", "~> 1.245", require: false
+gem "aws-sdk-s3", "~> 1.250", require: false
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
@@ -90,7 +97,7 @@ group :development, :test do
   # Detects missing and unused locale keys. Driven from spec/i18n_spec.rb so it
   # runs in the normal suite rather than as a separate CI step that Lefthook
   # would have to mirror.
-  gem "i18n-tasks", "~> 1.0", require: false
+  gem "i18n-tasks", "~> 1.3", require: false
 
   # bin/release: the next → release/<name> → main flow [https://github.com/dschmura/release_flow]
   gem "release_flow", "~> 0.3.0", require: false
@@ -98,8 +105,7 @@ group :development, :test do
   # Omakase Ruby styling [https://github.com/rails/rubocop-rails-omakase/]
   gem "rubocop-rails-omakase", require: false
 
-  # A main commit: the Rails main fixes are merged but unreleased (#1338).
-  gem "rspec-rails", github: "rspec/rspec-rails", ref: "89b571228152ac00e21a0cd79e71896d9c446b2f"
+  gem "rspec-rails", "~> 8.1"
   gem "factory_bot_rails"
   gem "faker"
 
@@ -137,7 +143,7 @@ end
 gem "axe-core-rspec", "~> 4.14", group: :test
 gem "axe-core-api", "~> 4.11", group: :test
 
-gem "lefthook", "~> 2.2", groups: [ :development, :test ], require: false
+gem "lefthook", "~> 2.3", groups: [ :development, :test ], require: false
 
 gem "biscuit-rails", "~> 0.3.0"
 
@@ -161,7 +167,7 @@ group :development do
   # moment the branch moves). Dev-only, so no production/runtime impact.
   # Setup: run `rails g modelrails_ui:agent_rules` to scaffold your local agent rules
   # (.modelrails_ui/ + a CLAUDE.md import — kept local, like CLAUDE.md itself).
-  gem "modelrails_ui", git: "https://github.com/dschmura/modelrails_ui.git", tag: "v0.26.0"
+  gem "modelrails_ui", git: "https://github.com/dschmura/modelrails_ui.git", tag: "v0.31.0"
 
   # Living documentation / component explorer for the vendored UI::* components
   # (scaffolded by `rails g modelrails_ui:lookbook`). Mounted at /lookbook in

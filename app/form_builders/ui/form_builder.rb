@@ -27,6 +27,13 @@ module UI
     CHECKBOX_ROW_CLASSES = "flex min-h-input items-center gap-3 text-sm text-text-body"
     LEGEND_CLASSES = "text-sm font-medium text-text-body"
 
+    # The two formats are Rails' own, with and without seconds; `typed` is what a browser submits.
+    TIME_FORMATS = {
+      "time" => { minutes: "%H:%M", seconds: "%T.%L", typed: /\A\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?\z/ },
+      "datetime-local" => { minutes: "%Y-%m-%dT%H:%M", seconds: "%Y-%m-%dT%T",
+                            typed: /\A\d{4,}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?\z/ }
+    }.freeze
+
     def text_field(method, options = {})
       input_field(method, "text", options)
     end
@@ -35,9 +42,13 @@ module UI
       input_field(method, "email", options)
     end
 
+    # reveal: adds a button that shows what was typed, and never sends a password back to the page
     def password_field(method, options = {})
+      options = options.symbolize_keys
+      return sensitive_field(method, options) if options.delete(:reveal)
+
       options = { autocomplete: "new-password" }.merge(options)
-      input_field(method, "password", options)
+      input_field(method, "password", { value: nil }.merge(options))
     end
 
     def url_field(method, options = {})
@@ -55,6 +66,15 @@ module UI
     def date_field(method, options = {})
       input_field(method, "date", options)
     end
+
+    def time_field(method, options = {})
+      time_input_field(method, "time", options)
+    end
+
+    def datetime_field(method, options = {})
+      time_input_field(method, "datetime-local", options)
+    end
+    alias_method :datetime_local_field, :datetime_field
 
     def search_field(method, options = {})
       input_field(method, "search", options)
@@ -320,6 +340,72 @@ module UI
           **opts
         ))
       end
+    end
+
+    def sensitive_field(method, options)
+      if options[:value].present?
+        raise ArgumentError, "UI::FormBuilder: password_field with reveal: true never sends a value to the page. " \
+          "To show a saved secret, use ui :sensitive_input with value:."
+      end
+
+      wrapped_field(method, options.except(:value)) do |field, opts|
+        name = opts.key?(:name) ? opts.delete(:name) : field_name(method)
+        @template.render(UI::SensitiveInputComponent.new(
+          name: name,
+          label: options[:label].presence || default_label(method),
+          label_hidden: true,
+          autocomplete: "new-password",
+          **control_kwargs(field),
+          **opts
+        ))
+      end
+    end
+
+    # Seconds show when the caller asks, or when hiding them would lose them on save.
+    def time_input_field(method, type, options)
+      options = options.dup
+      formats = TIME_FORMATS.fetch(type)
+      include_seconds = !!options.delete(:include_seconds) if options.key?(:include_seconds)
+      value = options.fetch(:value) { time_value(method, formats.fetch(:typed), include_seconds) }
+      include_seconds = seconds?(value) if include_seconds.nil?
+      format = formats.fetch(include_seconds ? :seconds : :minutes)
+
+      options[:value] = format_time(value, format)
+      options[:step] = seconds_step(options[:value]) if include_seconds && !options.key?(:step)
+      %i[min max].each { |limit| options[limit] = format_time(parse_time(options[limit]), format) if options[limit] }
+      input_field(method, type, options)
+    end
+
+    # What a browser submitted goes back as typed. Anything else goes through the reader,
+    # which gives the zone's wall time and a shape the browser can show.
+    def time_value(method, typed, include_seconds)
+      raw = field_value(method, {})
+      trim = include_seconds == false && raw.to_s.count(":") > 1
+      return raw if raw.is_a?(String) && raw.match?(typed) && !trim
+
+      cast = object.public_send(method) if object.respond_to?(method)
+      cast.nil? && raw.is_a?(String) ? raw : cast
+    end
+
+    def seconds?(value)
+      return value[/\d{2}:\d{2}:([\d.]+)/, 1].to_f.positive? if value.is_a?(String)
+
+      value.respond_to?(:sec) && value.sec.positive?
+    end
+
+    # Browsers accept whole minutes only unless a step says otherwise.
+    def seconds_step(value)
+      value.to_s[/\.(\d+)\z/, 1].to_i.positive? ? "0.001" : 1
+    end
+
+    def format_time(value, format)
+      value.respond_to?(:strftime) ? value.strftime(format) : value
+    end
+
+    def parse_time(value)
+      value.is_a?(String) ? DateTime.parse(value) : value
+    rescue ArgumentError
+      nil
     end
 
     # Component kwargs for a UI control: invalid/describedby from the field,

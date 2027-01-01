@@ -262,6 +262,25 @@ Every production deploy needs these:
 Everything inside `production.yml.enc` is only as safe as `production.key`:
 lose the key, and the copy in git can't be opened.
 
+**Changing the primary key.** Keep the old key, so what it sealed still opens,
+and list the new one last. The last key is the one that encrypts:
+
+```yaml
+active_record_encryption:
+  primary_key:
+    - the old key
+    - the new key
+```
+
+Then run
+`bin/rails stored_files:check_keys` on the server, against production's own
+database. It stops when any stored file's upload or original was sealed with
+a key the app no longer has, with a count and the files' ids, and says every key
+is held when none was. [Processing](files-processing#processing) says how to recover
+those files, and what to do if the key is lost for good.
+`bin/rails deploy:check` runs the same count, but only against the database it
+runs on.
+
 These are optional. The app reads each one only when it's there:
 
 | Key | Where it comes from | Can it be regenerated? | Where it's backed up |
@@ -513,8 +532,10 @@ the instance itself — see [Instance operations: Day one](operations#day-one-on
 
 This step is optional: until you switch it on, you deploy from your laptop as
 in step 5. `.github/workflows/deploy.yml` deploys whatever lands on a branch,
-with production and staging switched on separately. Release branches are cut
-from `next` by `bin/release cut` ([Releasing](releasing)).
+with production and staging switched on separately. It picks the destination by
+branch and calls `.github/workflows/deploy-to.yml`, which holds the deploy
+steps. Release branches are cut from `next` by `bin/release cut`
+([Releasing](releasing)).
 
 | Merge into | Deploys | Switched on by the repository variable |
 | --- | --- | --- |
@@ -745,7 +766,7 @@ age-keygen -o ci-staging.txt       # prints the staging runner's recipient
 Add each recipient to its own provider and re-encrypt as above. Store the
 contents of each file as `FNOX_AGE_KEY`, the variable fnox reads an identity
 from, in the matching GitHub environment, then delete both files and the
-environments' `RAILS_MASTER_KEY` secrets. In `.github/workflows/deploy.yml`,
+environments' `RAILS_MASTER_KEY` secrets. In `.github/workflows/deploy-to.yml`,
 add a step before "Set up Ruby", so the Ruby that step installs stays first on
 the path:
 
@@ -762,8 +783,12 @@ rest as it is:
 ```yaml
         env:
           FNOX_AGE_KEY: ${{ secrets.FNOX_AGE_KEY }}
-          DESTINATION: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+          DESTINATION: ${{ inputs.destination }}
 ```
+
+Declare `FNOX_AGE_KEY` under `on.workflow_call.secrets` in `deploy-to.yml`, drop
+`RAILS_MASTER_KEY` there, and swap it for `FNOX_AGE_KEY` in both `secrets:` maps
+in `deploy.yml`, since `deploy.yml` passes each secret by name.
 
 ### Remove someone
 
@@ -820,8 +845,9 @@ To switch to `ghcr.io`:
    `KAMAL_REGISTRY_PASSWORD=$(fnox get KAMAL_REGISTRY_PASSWORD)` after storing
    it with `fnox set`.
 4. For CI without fnox, add the token as `KAMAL_REGISTRY_PASSWORD` in each
-   GitHub environment, and to the deploy step's `env:` in
-   `.github/workflows/deploy.yml`.
+   GitHub environment, declare it under `on.workflow_call.secrets` in
+   `.github/workflows/deploy-to.yml`, pass it in both `secrets:` maps in
+   `deploy.yml`, and add it to the deploy step's `env:`.
 5. After the first push, check the package's visibility on your GitHub
    profile's Packages tab.
 
@@ -1107,6 +1133,11 @@ hands the container. It adds what a deploy needs that the guard can't see:
   servers behind your own load balancer are left to it, and so is a server in
   front that handles HTTPS once `proxy.run` moves kamal-proxy off port 80, as in
   [Hardware you run yourself](#hardware-you-run-yourself))
+- a stored file whose upload or original was sealed with a key the app no longer has
+  ([Sealed originals](files-security#sealed-originals)). It counts the database it
+  runs against, so it stops a deploy only when it runs in production. On your
+  laptop it warns, and can't see production's files: run
+  `bin/rails stored_files:check_keys` on the server for those
 - a shared preset with no `TENANCY_OWNER_EMAIL`
 
 It warns, without stopping anything, when backups are off, when `servers:` still
@@ -1171,6 +1202,43 @@ deploy where Thruster isn't in front — a managed platform's nginx, bare
 return empty, a production-only failure CI can't catch. The announce-per-request
 mechanism is deployment-agnostic; leave it alone.
 
+Files in documents are the exception. The app decrypts or streams them itself
+([Serving](files-security#serving)), so each download uses a Puma thread until the
+response is handed over.
+
+## Large uploads
+
+Every [stored file](stored-files)'s upload passes through the app, which encrypts
+it before it's stored. That includes the editor's files, and it's true even when
+your files end up in a bucket. The largest upload is the largest `size` of a file type that's on in
+`config/stored_files.yml`: 100 MB as shipped, 500 MB with video on.
+
+**A proxy in front of the app** must allow a body of that size, and the time a
+slow connection takes to send it. Kamal's proxy needs no change for the size: it
+takes bodies up to 1 GB by default (`proxy.buffering.max_request_body`). It
+collects the whole body first, then gives the app `proxy.response_timeout`, 30
+seconds by default, to answer. In that time the app checks, encrypts and stores
+the file, so raise it if you take large videos and store them in a bucket.
+
+**The image allows 15 minutes.** The `Dockerfile` sets Thruster's
+`HTTP_READ_TIMEOUT` to 900 seconds and its `HTTP_WRITE_TIMEOUT` to 960; both
+default to 30. The write timeout starts when a request's headers have been read,
+so it covers the upload and its answer. Keep it above the read timeout, or an
+upload that takes the whole 15 minutes gets no answer.
+
+**The image takes bodies up to 1 GB**, through Thruster's `MAX_REQUEST_BODY`, in
+bytes. Thruster has no limit of its own, and a request's body arrives before the
+app knows who sent it. If you raise a file type's `size` near 1 GB, raise this and
+Kamal's limit too.
+
+**Without a proxy that collects responses**, a slow download can hold one of
+Puma's three threads for up to the write timeout, 16 minutes. Kamal's proxy collects them by
+default.
+
+**Leave room on the disk.** Taking one upload briefly needs about four times its
+size: the request as it arrives, the checked copy, the encrypted copy and the
+stored file. A proxy that collects the request on the same server holds one more.
+
 ## Common commands
 
 ```bash
@@ -1202,6 +1270,7 @@ bin/kamal dbc               # = bin/rails dbconsole with credentials
 | Jobs disappear mid-deploy | `stop_timeout` too short for Solid Queue drain | `config/deploy.yml` `stop_timeout: 45` or higher |
 | `kamal deploy` from devcontainer fails with "docker: command not found" | `docker-outside-of-docker` feature not active | `.devcontainer/devcontainer.json` features; rebuild container |
 | `kamal …` dies with `ConfigurationError: unknown key` before touching a host | A key Kamal 2 doesn't know in `config/deploy.yml` — Kamal validates the whole file first | `bin/kamal config`; the template-invariants spec runs the file through Kamal's loader |
+| `kamal deploy` stops with "kamal-proxy version … is too old" | You updated Kamal, but the proxy already running on the server is the old one | Run `bin/kamal proxy reboot`, which briefly interrupts every app on that server, then deploy again. `bin/kamal proxy details` shows the version |
 | Two containers visible during deploy | Kamal's rollover: the new container boots and passes its health check before the old one stops | Expected on one host — SQLite serializes same-host access. A second *host* is the problem, never a second container |
 | Deploy takes unusually long with no error, on a release carrying an `activity_logs` migration | SQLite has no `ALTER TABLE ADD CONSTRAINT`, so Rails implements constraint changes as a full table rebuild (`CREATE` / `INSERT … SELECT` / `DROP` / `RENAME`). On a large `activity_logs` that copy runs inside `db:prepare` at boot, before the new container reports healthy — and the old container is serving against the table being rebuilt the whole time | Check the row count before deploying (`bin/kamal app exec 'bin/rails runner "puts ActivityLog.count"'`). If it is large, run `ActivityLogRetentionSweepJob` first to shrink the table, or accept the longer window deliberately |
 | Deploy fails "container not healthy" on a slow boot | Health-check window too tight for the app's boot time | Raise `proxy.healthcheck.timeout` / boot limit in `config/deploy.yml`; the old container keeps serving until the new one is healthy, so a slow boot lengthens the deploy, not the outage |

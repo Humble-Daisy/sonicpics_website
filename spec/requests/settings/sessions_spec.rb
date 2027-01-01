@@ -20,6 +20,15 @@ RSpec.describe "Settings::Sessions", type: :request do
       expect(response.body).to include(I18n.t("settings.sessions.index.current_device"))
     end
 
+    it "shows a device that kept no address by when it was last active alone" do
+      user = signed_in_user
+      current_session_of(user).update_columns(ip_address: nil)
+
+      get settings_sessions_path
+
+      expect(Capybara.string(response.body)).to have_css("p", exact_text: I18n.t("settings.sessions.index.last_active", time: "less than a minute"), normalize_ws: true)
+    end
+
     it "excludes expired sessions" do
       user = signed_in_user
       stale = user.sessions.create!(user_agent: "Old", ip_address: "10.0.0.9")
@@ -289,6 +298,17 @@ RSpec.describe "Settings::Sessions", type: :request do
 
       expect(activity_label(activity_items(response.body).first))
         .to eq("Signed in from a new device (Windows)")
+    end
+
+    it "names the browser too when the row recorded the device" do
+      user = signed_in_user_without_activity
+      create(:activity_log, :security, action: "user.signed_in_new_device", actor: user,
+                             metadata: { os: "Macintosh", device: "Chrome on macOS" })
+
+      get settings_sessions_path
+
+      expect(activity_label(activity_items(response.body).first))
+        .to eq("Signed in from a new device (Chrome on macOS)")
     end
 
     # Rows written before the OS was captured, and any fork whose parser

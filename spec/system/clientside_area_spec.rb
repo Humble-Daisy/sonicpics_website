@@ -21,13 +21,13 @@ RSpec.describe "Client area", type: :system do
     project = create(:client_access, user: client).project
     create_shared_resource(project)
     create_internal_resource(project)
-    sign_in_via_form(client)
+    sign_in_via_cookie(client)
 
     visit clientside_project_path(project)
 
     expect(page).to have_link("Shared Doc")
     expect(page).to have_no_link("Internal Doc")
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true), axe_violations_in_both_themes(axe_options).join("\n")
+    expect_aaa_in_both_themes(axe_options)
   end
 
   it "renders the resource show page with title and body, AAA in both themes" do
@@ -35,12 +35,12 @@ RSpec.describe "Client area", type: :system do
     project = create(:client_access, user: client).project
     shared_resource = create_shared_resource(project)
     create_internal_resource(project)
-    sign_in_via_form(client)
+    sign_in_via_cookie(client)
 
     visit clientside_project_resource_path(project, shared_resource)
 
     expect(page).to have_selector(:element, "h1", text: "Shared Doc")
     expect(page).to have_text("This is the resource body content for client review.")
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true), axe_violations_in_both_themes(axe_options).join("\n")
+    expect_aaa_in_both_themes(axe_options)
   end
 end

@@ -18,7 +18,7 @@ On a desktop-width screen the current workspace — its logo, its name and your 
 
 ## Creating a Workspace
 
-Any authenticated user can create a workspace, unless the instance turns workspace creation off (`TENANCY_WORKSPACE_CREATION=disabled`). A URL-safe slug is generated automatically from the name. The creator is assigned the **Owner** role.
+Any authenticated user can create a workspace, unless the instance turns workspace creation off (`TENANCY_WORKSPACE_CREATION=disabled`). A URL-safe slug is generated automatically from the name, and stays the same when the workspace is renamed, so links to it keep working. The creator is assigned the **Owner** role.
 
 **Defaults:** free plan, 5 max members, 3 max projects.
 
@@ -38,14 +38,28 @@ Configure capacity limits:
 
 These limits are enforced when creating new memberships or projects. The validation runs inside a database lock to prevent race conditions.
 
+### Storage
+
+The **Storage** section shows how much of the workspace's space its files use. When it is full, new files are refused, and everything already there still works. Owners are told when it is nearly full.
+
+Each file keeps its original as well as the copy people see, and both count. To free space, remove files you no longer need from their documents. A deleted project or document usually frees its space after 30 days. The page shows the number for your app, or says that deleting frees nothing. To free it sooner, remove its files before you delete it.
+
+### File limits
+
+On the same settings page, the **File limits** section lets an Owner or Admin turn a file type off, such as images, PDFs or captions, or lower the largest file size (in MB) the workspace accepts. Each size field shows the app's own limit under it ("up to 50 MB"); leave a field empty to use that limit, and a value above it is refused. Under **Embeds** you can stop pasted YouTube, Vimeo and SoundCloud links from becoming players. These limits cover files in documents and rich text, not logos or avatars.
+
 ## Common People Tasks
 
 ### Invite a colleague
 
 1. On the workspace's **Members** page, choose **Invite member**. Enter their
    email address and the role they should have. You need to be an Owner or an
-   Admin.
-2. They get an email. The invitation lasts 7 days.
+   Admin. You can also give their name, which shows on the Members page until
+   they join, and a note, which they read on the invitation page but not in
+   the email.
+2. They get an email. The invitation lasts 7 days. You can resend or revoke
+   only an invitation whose role you could assign, so an Admin can't resend or
+   revoke an Owner invitation.
 3. Once they've accepted, add them to each project they need: on the
    project's members page, choose **Add member**.
 
@@ -80,7 +94,7 @@ Pick from the roles you're able to assign. You can only grant a role whose permi
 
 ### Deactivating a Member
 
-Deactivation is a **soft operation** — the membership is discarded (not destroyed), and the user is removed from all projects in that workspace. **Deactivate** asks you to confirm first, and the dialog says what the member loses. The last owner cannot be deactivated. Reactivating a member follows the same rule as changing a role: you can only restore a member to a role you could assign.
+Deactivation is a **soft operation** — the membership is discarded (not destroyed), and the user is removed from all projects in that workspace. **Deactivate** asks you to confirm first, and the dialog says what the member loses. The last owner cannot be deactivated. You can only deactivate a member whose role you could assign, so an Admin can't deactivate an Owner. Leaving a workspace yourself doesn't depend on this. Reactivating a member follows the same rule as changing a role: you can only restore a member to a role you could assign.
 
 ### Reactivating a Member
 
@@ -107,6 +121,8 @@ Transfers ownership atomically:
 2. Select a role for the invitees. You can only invite at a role you could grant yourself — an Admin can't invite someone straight in as Owner.
 3. The system creates invitation records and sends emails via `InvitationMailer`.
 4. Each invitation has a unique token and **7-day expiry**.
+
+An optional name (one address only, up to 100 characters) and note (up to 1,000 characters, shared by everyone in the submission) are stored encrypted on each new invitation and cleared once it is accepted, declined or revoked. Sending an invitation again keeps the name and note it was first sent with.
 
 Bulk invite skips emails that are invalid, already members, or already have pending invitations. Returns a count of sent vs. skipped.
 
@@ -207,7 +223,7 @@ Archiving moves a workspace out of your active list without deleting anything �
 **Route:** `DELETE /workspaces/:slug`  
 **Permission:** `manage_workspace` (Owner)
 
-Deleting is permanent and gated behind a **type-the-workspace-name** confirmation ("Delete this workspace for good?" → type the exact name → "Delete forever"). It cascades — every project in the workspace is deleted too. Under the hood this is a soft delete (`Discardable`): the rows are retained but hidden from every user-facing view, so an operator can recover it from the console, but there is no in-app undo.
+Deleting is permanent and gated behind a **type-the-workspace-name** confirmation ("Delete this workspace for good?" → type the exact name → "Delete forever"). It cascades — every project in the workspace is deleted too. There is no undo in the app. For 30 days, unless your app sets another time, the workspace is only hidden, and whoever runs the app can still bring it back. After that it is gone for good, with its files and its activity history. Copies can stay in the app's backups for a while longer.
 
 ### Locked (operator hold)
 

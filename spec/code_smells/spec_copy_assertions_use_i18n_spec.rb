@@ -25,7 +25,7 @@ RSpec.describe "Code smell: spec copy assertions go through I18n.t" do
   allowed = {
     "spec/system/ui/card_component_spec.rb:35" => "preview fixture text, not app copy",
     "spec/system/ui/card_component_spec.rb:36" => "preview fixture text, not app copy",
-    "spec/system/ui/dialog_component_spec.rb:60" => "preview fixture text, not app copy",
+    "spec/system/ui/dialog_component_spec.rb:57" => "preview fixture text, not app copy",
     "spec/system/ui/timeline_component_spec.rb:26" => "preview fixture text, not app copy",
     "spec/views/shared/section_nav_strip_spec.rb:12" => "arbitrary local passed to a generic partial spec, not app copy",
     "spec/config/vocabulary_fork_spec.rb:38" => "type: :config spec asserting the template's real key against a deliberately absent override — proves defaults are template-owned, not app copy a rename must survive",
@@ -35,7 +35,7 @@ RSpec.describe "Code smell: spec copy assertions go through I18n.t" do
     "spec/config/vocabulary_interpolation_spec.rb:56" => "backend-hook mechanism spec; an around block pins the vocabulary to the template's words on purpose",
     "spec/config/vocabulary_interpolation_spec.rb:74" => "backend-hook mechanism spec; an around block pins the vocabulary to the template's words on purpose",
     "spec/config/vocabulary_interpolation_spec.rb:98" => "backend-hook mechanism spec; an around block pins the vocabulary to the template's words on purpose",
-    "spec/requests/settings/connected_accounts_spec.rb:671" => "not_to include: regression guard for a literal message already fixed to go through I18n.t — can never render again, in any fork",
+    "spec/requests/settings/connected_accounts_spec.rb:682" => "not_to include: regression guard for a literal message already fixed to go through I18n.t — can never render again, in any fork",
     "spec/requests/workspaces_spec.rb:82" => "a workspace's name set by the factory (\"Secret Workspace\"), not UI copy"
   }
 

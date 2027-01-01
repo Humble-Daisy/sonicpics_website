@@ -14,7 +14,7 @@ Projects live inside workspaces and provide a space for team collaboration on re
 
 **Route:** `POST /workspaces/:slug/projects`
 
-Provide a name and optional description. A URL-safe slug is generated automatically, unique within the workspace. The creator is assigned the **creator** project role and a `ProjectMembership` is created.
+Provide a name and optional description. A URL-safe slug is generated automatically, unique within the workspace, and stays the same when the project is renamed. The creator is assigned the **creator** project role and a `ProjectMembership` is created.
 
 Workspace capacity limits apply — if the workspace has reached `max_projects`, creation is blocked.
 
@@ -28,7 +28,11 @@ Project-level roles are simpler than workspace roles, using a three-tier enum:
 | **Editor** | Their own | No | Invitation or member add |
 | **Viewer** | No | No | Invitation or member add |
 
-Project roles are checked via `ProjectMembership#role` (an enum), not via the JSON permissions system used at the workspace level. A member keeps the role they were added with; there is no control yet for changing it.
+Project roles are checked via `ProjectMembership#role` (an enum), not via the JSON permissions system used at the workspace level.
+
+### Changing roles
+
+On the project's members page, the project's creator can pick **Editor** or **Viewer** on anyone else's row and choose **Change role**. Everyone else sees each role as text.
 
 ## Who sees which projects
 
@@ -36,6 +40,13 @@ Owners see every project in the workspace. Admins, Members and Viewers see
 only the projects they've been added to, even when they can manage people or
 projects elsewhere in the workspace. To let someone see a project, add them on
 its members page.
+
+## Pinning
+
+On the projects list, choose **Pin** on any project you're a member of to keep
+it at the top. Pinned projects come first, then everything else by name. Your
+pins are yours alone; they don't change anyone else's list. Choose **Pin**
+again to unpin.
 
 ## Managing Project Members
 
@@ -82,6 +93,9 @@ The default (and currently only) resource type. Documents use **Action Text** fo
 - The `Resource` wrapper provides title, status, position, and creator tracking
 - Unsaved edits survive a closed tab — see [Form drafts (developer)](/docs/developer/form-drafts)
 - To describe an image for people who can't see it, move to it with the arrow keys (or click it), press **Alt+F10** to reach its toolbar, and choose **ALT**. An image left undescribed is skipped by screen readers, and its caption names the file
+- An animated GIF or WebP shows its first frame, with a link under it that plays it. Avoid animations that flash quickly, since they can cause seizures
+- To add a recording, drop an audio file into the document like an image. Readers see a player labelled with its length, such as "Audio, 3:12", and it never plays until they press play. The file is cleaned of personal details first, so it shows a short note that it is being prepared until it is ready.
+- To add a video from YouTube or Vimeo, or a track from SoundCloud, paste its link on its own. It becomes a titled card that readers open to play. Nothing loads from that site until they do. To keep a plain link, undo.
 
 ### Resource Status
 
@@ -100,7 +114,7 @@ The `positioned` scope orders by position ascending.
 
 ### Deleting a Resource
 
-A resource's page offers **Delete** to the people who may remove it: the person who wrote it, the project's creator, and the workspace's owners when they are members of the project. An owner can delete a resource they cannot edit, which is why the control sits on the resource's page rather than its edit page. Delete asks for confirmation first; a deleted resource leaves the project for everyone and is not listed anywhere afterwards, so the dialog says it can't be undone.
+A resource's page offers **Delete** to the people who may remove it: the person who wrote it while they are in the project, the project's creator, and the workspace's owners when they are members of the project. An owner can delete a resource they cannot edit, which is why the control sits on the resource's page rather than its edit page. Delete asks for confirmation first; a deleted resource leaves the project for everyone and is not listed anywhere afterwards, so the dialog says it can't be undone. It is removed for good, with its files, after the same time as a [deleted project](#delete-permanent).
 
 **Route:** `DELETE /workspaces/:slug/projects/:slug/resources/:id` (`Workspaces::Projects::ResourcesController#destroy`)
 
@@ -144,7 +158,7 @@ Archiving moves a project out of the active list — "you can bring it back anyt
 
 **Route:** `DELETE /workspaces/:workspace_slug/projects/:slug`
 
-Deleting is permanent, confirmed through a "Delete this project for good?" → "Delete forever" dialog (no name-typing, unlike deleting a whole workspace). Under the hood it is a soft delete (`Discardable`) — data is retained but hidden from every view. Deleting a workspace cascades this to all of its projects.
+Deleting is permanent, confirmed through a "Delete this project for good?" → "Delete forever" dialog (no name-typing, unlike deleting a whole workspace). For 30 days, unless your app sets another time, it is only hidden, and whoever runs the app can still bring it back. After that it is gone for good, with its documents and files. Deleting a workspace cascades this to all of its projects.
 
 ## Real-Time Updates
 

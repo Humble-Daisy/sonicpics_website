@@ -56,11 +56,12 @@ Map Tailwind color families to custom properties. **To retheme the entire app, m
 
 Example: set `--primary-700: var(--color-purple-700)` (and the other `--primary-*` shades) in a `:root` block in `_brand.css` to switch from sky to purple.
 
-#### What `_brand.css` does not reach
+#### What `_brand.css` reaches
 
-`_brand.css` recolors the pages outside a workspace, such as sign-in. The pages inside a workspace keep the workspace's own color, because the layout overrides the interactive color there (see [Workspace Branding](#workspace-branding)):
+`_brand.css` recolors the pages outside a workspace, such as sign-in, and the pages of a workspace with no hue of its own (see [Workspace Branding](#workspace-branding)):
 
-- An organization workspace uses the hue picked on its workspace profile, or hue 210 (sky) until someone picks one. Changing the primary family in `_brand.css` does not change that hue.
+- An organization workspace follows your brand until someone picks a hue on its workspace profile. The stored default, hue 210 (sky), counts as no pick, so when your brand is not sky, every workspace that never chose a hue changes from sky to your brand color when you sync.
+- A workspace with a hue picked keeps that hue, whatever `_brand.css` says.
 - A personal workspace takes its color from the neutral family, `--neutral-*` (slate by default), so it follows `_brand.css` only if you remap neutral.
 
 ### 2. Semantic Tokens (`_semantic.css`)
@@ -70,6 +71,7 @@ Role-based aliases that define **what colors are for**, not what they are. Dark 
 | Category | Tokens | Example |
 |----------|--------|---------|
 | Surfaces | `surface`, `surface-raised`, `surface-overlay`, `surface-sunken` | `bg-surface-raised` |
+| Scrim | `scrim` (a dimming layer over an image or media, deeper in dark mode) | `group-hover:bg-scrim` |
 | Text | `text-heading`, `text-body`, `text-muted`, `text-on-interactive` | `text-text-muted` |
 | Interactive | `interactive`, `interactive-hover`, `interactive-focus` | `bg-interactive` |
 | Borders | `border`, `border-strong`, `border-focus` | `border-border` |
@@ -111,10 +113,12 @@ Dark mode uses a class-based toggle (`.dark` on `<html>`) instead of a media que
 
 ### Workspace Branding
 
-Workspace-scoped routes emit two OKLCH custom properties and a
+A workspace with a chosen hue emits two OKLCH custom properties and a
 `data-workspace-branded` marker on `<main>`, activating a cascade that
-recolors the interactive tokens for that workspace (a personal workspace
-gets `data-workspace-kind="personal"` instead):
+recolors the interactive tokens for that workspace. A workspace with no
+hue emits neither, so its `<main>` falls through to the brand's
+`--primary-*` tokens; a personal workspace gets
+`data-workspace-kind="personal"` instead:
 
 ```erb
 <main data-workspace-branded
@@ -141,13 +145,14 @@ OKLCH color-mix resolution varied across Chromium/Ubuntu builds. Direct
 literals are deterministic. See PR #81 for the change.
 
 The `primary_color` column on `workspaces` is an integer OKLCH hue (0–360)
-with default `210` (the app's sky base). Every organization workspace sets
-`--ws-primary-light`/`--ws-primary-dark` from its hue, default included
-(`Identity#hue` falls back to `210` when the column is empty). At `210` the
-result is close to, but not identical with, the untouched token:
-`oklch(0.40 0.15 210)` against `--primary-800` (Tailwind's sky-800).
-Personal workspaces take neither; they use a neutral slate
-(`[data-workspace-kind="personal"]`). Explicit hue changes light up immediately.
+whose stored default is `210`, which the picker shows as "Default" in your brand
+color. `Identity#custom_hue`
+returns the hue only when it is set and not `210`, and only then does the
+layout emit `--ws-primary-light`/`--ws-primary-dark`. A stored `210` cannot be
+told from "never chose", so picking exactly 210 follows the brand too; 209 or
+211 is visually the same sky. Personal workspaces take neither; they use a
+neutral slate (`[data-workspace-kind="personal"]`). Explicit hue changes light
+up immediately.
 
 **Contrast caveat.** The `oklch(0.40 0.15 <hue>)` formula yields AAA-level
 (7:1) contrast on white for most hues, but perceived lightness in OKLCH
@@ -157,7 +162,10 @@ below AAA (and in places below AA) on white backgrounds. The model
 validation allows any integer 0–360, so workspace owners who pick a hue
 in this band get buttons whose contrast is not guaranteed. This is a
 known gap and will be addressed alongside the planned OKLCH
-color-strategy unification; the default (`210`, sky) always meets AAA.
+color-strategy unification. A workspace with no hue uses the brand's own
+tokens; the AAA gate proves those for the shipped sky brand, and a fork
+that changes `_brand.css` re-proves its own (see
+[Fork-owned files](forking#fork-owned-files)).
 
 ## Form Builder
 
@@ -183,7 +191,7 @@ seam over `UI::FormBuilder` (the vendored, regenerable parent). It provides:
 
 ### Available Methods
 
-`text_field`, `email_field`, `password_field`, `url_field`, `tel_field`, `number_field`, `date_field`, `search_field`, `text_area`, `select`, `checkbox` (canonical; `check_box` is an alias), `collection_checkboxes` (alias `collection_check_boxes`), `collection_radio_buttons`, `file_field`, `submit`, `error_summary`
+`text_field`, `email_field`, `password_field`, `url_field`, `tel_field`, `number_field`, `date_field`, `time_field`, `datetime_field` (alias `datetime_local_field`), `search_field`, `text_area`, `select`, `checkbox` (canonical; `check_box` is an alias), `collection_checkboxes` (alias `collection_check_boxes`), `collection_radio_buttons`, `file_field`, `submit`, `error_summary`
 
 ### Field Options
 
@@ -192,6 +200,10 @@ seam over `UI::FormBuilder` (the vendored, regenerable parent). It provides:
 | `label:` | String | Custom label text (auto-generated from attribute name if omitted) |
 | `required:` | Boolean | Adds required indicator and `aria-required` |
 | `help:` | String | Help text shown below the field, linked via `aria-describedby` |
+| `reveal:` | Boolean | `password_field` only: adds a button that shows what is typed. It raises if you also pass `value:` |
+
+`password_field` starts empty, also after an error. If a form edits a stored secret,
+ignore a blank value when you save, so it doesn't erase the secret.
 
 ### Error States
 
@@ -237,10 +249,12 @@ Uses the native `<dialog>` element with a Stimulus controller for open/close man
 ### Usage
 
 ```erb
-<%= render "shared/modal", title: "Confirm action", size: :md do %>
+<%= render "shared/modal", id: "confirm-action", title: "Confirm action", size: :md do %>
   <p>Modal content here.</p>
 <% end %>
 ```
+
+The `id` keeps the dialog open when [the page refreshes itself](/docs/developer/form-drafts#refreshes-while-something-is-open).
 
 ### Sizes
 
@@ -259,6 +273,14 @@ Uses the native `<dialog>` element with a Stimulus controller for open/close man
 - Focus trapped inside the modal while open
 - `aria-modal="true"`, `aria-labelledby`, `aria-describedby`
 
+### Editable images
+
+Any image you click to replace (avatar, workspace logo, identity picker
+preview) shows the same cue: `render "shared/image_edit_cue"` (`shape: :circle`
+for round avatars, `size: :sm` for small ones) inside a `relative` box, in a
+host with the `group` class. It dims the image with `bg-scrim` and shows a
+pencil disc on hover and on keyboard focus.
+
 ## Toast Notifications
 
 **Partials:** `shared/_toasts.html.erb`, `_toast_pill.html.erb`, `_toast_card.html.erb`
@@ -274,6 +296,7 @@ Two display styles based on severity:
 
 - Duration: 500ms per word + 1s buffer (minimum 5s, maximum 15s)
 - Multiple toasts stagger with a 2s delay between each
+- The time stops while the mouse or focus is on the pill, and goes on from there afterwards
 
 ### Usage
 
@@ -284,6 +307,19 @@ redirect_to @workspace, notice: t(".success")
 ```
 
 The layout renders flash messages as the appropriate toast type automatically.
+
+When the page already knows what to say, `ui :toast_trigger` shows a toast from a button,
+with no request. Write the toast in a `<template>`:
+
+```erb
+<template id="tour-toast">
+  <%= render "shared/toast_pill", type: :info, message: t(".tour") %>
+</template>
+<%= ui(:toast_trigger, template: "tour-toast", region: "toast-pills") { t(".when") } %>
+```
+
+Use `region: "toast-cards"` with `shared/toast_card`. If the server does the work or
+decides what to say, use a flash.
 
 ## Confirmation Dialogs
 
@@ -296,6 +332,72 @@ For destructive actions. Two variants:
 | `:danger` | Exclamation triangle | Red | Deleting, deactivating |
 | `:info` | Information circle | Blue | Informational confirmations |
 
+## Parts That Load Later
+
+`ui :deferred` loads a slow part of a page after the rest:
+
+```erb
+<%= ui :deferred, id: "visits", src: workspace_visits_path(@workspace) %>
+```
+
+The address in `src:` is a page of its own, and anyone can open it directly. Its
+controller needs the same care as any other: sign-in, records found through
+`@workspace`, and `authorize`. Its view puts the part in a frame with the same id:
+
+```erb
+<%= turbo_frame_tag "visits" do %>
+  <p><%= t(".this_week", count: @count) %></p>
+<% end %>
+```
+
+After a form in the part saves, redirect to the part's own address, not to the page around it.
+
+A `ui :hover_card` can load what it shows in the same way, when it first opens:
+
+```erb
+<%= ui :hover_card, id: dom_id(comment, :author), src: user_card_path(comment.author) do |card| %>
+  <% card.with_trigger { link_to comment.author.name, comment.author } %>
+<% end %>
+```
+
+The frame in the answer has the card's id with `-content` after it. The page sends that id in the
+`Turbo-Frame` header, so the view can use `turbo_frame_tag turbo_frame_request_id`.
+
+## Text and Code People Read
+
+`ui :markdown` shows text that someone typed in a plain field, such as a comment:
+
+```erb
+<h2><%= t(".comment_by", name: @comment.author.name) %></h2>
+<%= ui :markdown, text: @comment.body, level: 3 %>
+```
+
+It is safe for text from people you don't know: HTML shows as text, images don't load, and a
+link can't run a script. `level:` is the heading level that fits below your own heading. Limit
+the length when you save, because a very long text makes a very large page:
+
+```ruby
+validates :body, length: { maximum: 20_000 }
+```
+
+`ui :quote` lets people quote a text, or the part they select, in a field on the same page:
+
+```erb
+<%= ui :quote, to: "comment_body", author: @comment.author.name do %>
+  <%= ui :markdown, text: @comment.body, level: 3 %>
+<% end %>
+```
+
+`to:` is the field's id. The field can be a text area or the rich text editor.
+
+Text from the rich text editor is HTML, not Markdown. Show that with Action Text.
+
+`ui :code_block` shows code with a Copy button:
+
+```erb
+<%= ui :code_block, code: @example.source, language: "ruby", title: "config/routes.rb" %>
+```
+
 ## Accessibility Standards
 
 ModelRails targets **WCAG 2.2 Level AAA**:
@@ -304,7 +406,7 @@ ModelRails targets **WCAG 2.2 Level AAA**:
 |---------|---------------|
 | Touch targets | `--form-input-height` token (default 44px) drives `TailwindFormBuilder` inputs, the `min-h-input` utility and the `.btn-touch-target` utility. A few partials still use the literal `min-h-[44px]` and migrate as touched. |
 | Focus indicators | The `focus-ring` utility (2px offset outline) consistently — never `focus:ring-*` box-shadows, which vanish in forced-colors mode |
-| Color contrast | Default interactive token is primary-800 (7.56:1 AAA on white). On workspace-branded routes, contrast varies by hue — see Workspace Branding caveat below. |
+| Color contrast | Default interactive token is primary-900 (9.48:1 on white, 8.65:1 on the hovered-row surface; AAA). On workspace-branded routes, contrast varies by hue — see Workspace Branding caveat below. |
 | Skip navigation | `sr-only` link to `#main-content` at top of every page |
 | Screen readers | ARIA labels, live regions, roles on all dynamic content |
 | Motion | Animations respect `prefers-reduced-motion` |

@@ -20,6 +20,7 @@
   --color-surface-raised: var(--color-surface-raised);
   --color-surface-overlay: var(--color-surface-overlay);
   --color-surface-sunken: var(--color-surface-sunken);
+  --color-scrim: var(--color-scrim);
 
   /* Text */
   --color-text-heading: var(--color-text-heading);
@@ -208,6 +209,13 @@ lexxy-editor,
   --lexxy-color-code-token-variable: var(--syntax-escape);
 }
 
+/* Lexxy sizes a document's image auto, so it measures 0x0 until it loads; its width and height, fitted under
+   Lexxy's 32rem cap (StoredFile#document_dimensions), hold its place instead. */
+.lexxy-content .attachment--preview img[width][height] {
+  inline-size: revert-layer;
+  block-size: revert-layer;
+}
+
 /* The ALT dialog floats over the form, so it needs a visible edge; Save is its only filled button. */
 .lexxy-alternative-text-dialog {
   @apply shadow-lg;
@@ -371,6 +379,11 @@ lexxy-editor:has(.lexxy-editor__content:focus) {
     gap: var(--space-action-group-gap);
   }
 
+  /* An open dialog is drawn above the page, and still inherits the nowrap of the group it is in (#2869). */
+  .action-group dialog {
+    @apply whitespace-normal;
+  }
+
   /* Outer wrapper for settings/account/form-centric pages; --space-section-gap
      keeps header-to-content rhythm consistent so vertical padding lives in
      exactly one place instead of being hand-typed (and silently duplicated)
@@ -387,7 +400,7 @@ lexxy-editor:has(.lexxy-editor__content:focus) {
   }
 
   /* Filled button family (primary/secondary/danger) — canonical button styling.
-     Usage + variant guidance: Lookbook / UI::ButtonComponent / .modelrails_ui/agent-rules.md. */
+     Usage + variant guidance: Lookbook / UI::ButtonComponent / app/docs/developer/components.md. */
   .btn-primary {
     @apply inline-flex items-center justify-center px-4 rounded-md font-medium cursor-pointer;
     @apply focus-ring transition-colors disabled:opacity-50 disabled:pointer-events-none;
@@ -565,6 +578,13 @@ lexxy-editor:has(.lexxy-editor__content:focus) {
   background-color: oklch(var(--hue-initials-l) var(--hue-initials-c) var(--hue, 210));
 }
 
+/* The default hue saves as "no choice", which everywhere else shows the brand. */
+
+.bg-hue-initials[data-hue-default] {
+  background-color: var(--color-interactive);
+  color: var(--color-text-on-interactive);
+}
+
 /* Hue slider track (identity picker). The gradient must live on the track
    pseudo-elements — an inline background on the <input> cannot reach them, so it
    painted UNDER RangeComponent's surface-sunken track bar instead of replacing it.
@@ -615,6 +635,14 @@ lexxy-editor:has(.lexxy-editor__content:focus) {
   background-color: oklch(var(--hue-initials-l) var(--hue-initials-c) var(--hue, 210));
   border: 3px solid var(--color-surface-raised);
   box-shadow: var(--shadow-md, 0 4px 6px -1px rgb(0 0 0 / 0.1));
+}
+
+.hue-range[data-hue-default]::-webkit-slider-thumb {
+  background-color: var(--color-interactive);
+}
+
+.hue-range[data-hue-default]::-moz-range-thumb {
+  background-color: var(--color-interactive);
 }
 
 /* Dialog backdrop (animated via @starting-style). */

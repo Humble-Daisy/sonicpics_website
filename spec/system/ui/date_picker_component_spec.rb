@@ -36,10 +36,7 @@ RSpec.describe "Date picker component accessibility and keyboard operation", typ
     expect(page).to have_css(trigger_selector)
 
     scope = [ "[data-controller~='date-picker']" ]
-    expect(axe_clean_in_both_themes?(include: scope)).to(
-      be(true),
-      axe_violations_in_both_themes(include: scope).join("\n")
-    )
+    expect_aaa_in_both_themes(include: scope)
   end
 
   it "open picker passes AAA in both themes (dialog + grid live)" do
@@ -47,10 +44,7 @@ RSpec.describe "Date picker component accessibility and keyboard operation", typ
     open_picker
 
     scope = [ "[data-controller~='date-picker']" ]
-    expect(axe_clean_in_both_themes?(include: scope)).to(
-      be(true),
-      axe_violations_in_both_themes(include: scope).join("\n")
-    )
+    expect_aaa_in_both_themes(include: scope)
   end
 
   it "roves focus across day buttons with arrow keys (exactly one tabbable day)" do
@@ -156,5 +150,21 @@ RSpec.describe "Date picker component accessibility and keyboard operation", typ
     expect(page).to have_css("button[aria-pressed='true']", visible: :all)
     pressed = page.evaluate_script("document.querySelector('[role=grid] button[aria-pressed=\"true\"]')?.getAttribute('aria-label')")
     expect(pressed).to eq(selected_label)
+  end
+
+  it "two pickers make a range, each with its own name, and pass AAA in both themes" do
+    visit "/rails/view_components/ui/date_picker_component/range_pair"
+
+    expect(page).to have_field("From").and have_field("To")
+    expect_aaa_in_both_themes(include: [ "body" ])
+  end
+
+  it "a typed date outside the limits is refused with a reason, passing AAA in both themes" do
+    visit "/rails/view_components/ui/date_picker_component/bounded"
+    fill_in "Due date", with: "2020-01-01"
+    cdp_press("Enter")
+
+    expect(page).to have_text(I18n.t("modelrails_ui.date_picker.out_of_range"))
+    expect_aaa_in_both_themes(include: [ "body" ])
   end
 end

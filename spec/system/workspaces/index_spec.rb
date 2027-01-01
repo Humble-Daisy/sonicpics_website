@@ -10,7 +10,7 @@ RSpec.describe "Strong workspaces index", type: :system, js: true do
     create(:membership, user: user, workspace: older_workspace,
                         last_accessed_at: 3.days.ago)
     create(:membership, :owner, user: create(:user), workspace: current_workspace)
-    sign_in_via_form(user)
+    sign_in_via_cookie(user)
     [ user, older_workspace ]
   end
 
@@ -165,7 +165,7 @@ RSpec.describe "Strong workspaces index", type: :system, js: true do
 
       # Drop the first user's session, then sign in as single_user.
       cdp_clear_cookies
-      sign_in_via_form(single_user)
+      sign_in_via_cookie(single_user)
       visit workspaces_path
 
       expect(page).to have_text("Only One")
@@ -195,8 +195,7 @@ RSpec.describe "Strong workspaces index", type: :system, js: true do
       signed_in_user_with_two_workspaces
       axe_options = { runOnly: { type: "tag", values: [ "wcag2aaa" ] } }
       visit workspaces_path
-      expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-        "AAA violations: #{axe_violations_in_both_themes(axe_options).join("\n")}"
+      expect_aaa_in_both_themes(axe_options)
     end
 
     it "passes axe at iPhone-SE viewport in both themes (responsive sanity)" do
@@ -204,8 +203,7 @@ RSpec.describe "Strong workspaces index", type: :system, js: true do
       axe_options = { runOnly: { type: "tag", values: [ "wcag2aaa" ] } }
       cdp_resize(375, 667)
       visit workspaces_path
-      expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-        "AAA violations (375x667): #{axe_violations_in_both_themes(axe_options).join("\n")}"
+      expect_aaa_in_both_themes(axe_options)
     end
   end
 end

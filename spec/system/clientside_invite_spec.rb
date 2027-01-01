@@ -12,12 +12,11 @@ RSpec.describe "Client invite flow", type: :system do
   it "team owner opens the client invite form (AAA) and sends a client invite" do
     owner = create(:user)
     project = create_clientside_project(owner)
-    sign_in_via_form(owner)
+    sign_in_via_cookie(owner)
 
     visit new_workspace_project_client_invitation_path(owner.workspaces.sole, project)
 
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "AAA violations on invite form: #{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
 
     fill_in I18n.t("clientside.invitations.new.email_label"), with: "dana@bigco.com"
     expect(page).not_to have_field("client_invitation[company_name]")
@@ -46,7 +45,6 @@ RSpec.describe "Client invite flow", type: :system do
     expect(page).to have_content(I18n.t("invitation_accepts.show.title"))
     expect(page).to have_content(project.name)
 
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "AAA violations on accept page: #{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
   end
 end

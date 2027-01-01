@@ -18,11 +18,10 @@ module UI
   # - **Guarantees:** an urgency-matched live region, AAA-contrast text, and a
   #   tone-matched severity icon (`aria-hidden` — a non-color severity cue;
   #   `icon: false` suppresses it).
-  # - **You supply:** a title and/or description, and a valid `variant`.
+  # - **You supply:** a title and/or description, and a valid `tone`.
   #
-  # ## Variants
-  # `default` · `info` · `success` · `warning` · `danger`
-  # (`destructive` is a non-breaking alias for `danger`.)
+  # ## Tones
+  # `neutral` · `info` · `success` · `warning` · `danger`
   # @logical_path Feedback & Status
   class AlertComponentPreview < ViewComponent::Preview
     include UIHelper
@@ -53,9 +52,8 @@ module UI
     def warning
     end
 
-    # Error / destructive message — announced assertively (role=alert).
-    # `variant: :destructive` is a non-breaking alias for `:danger`.
-    def destructive
+    # Error message — announced assertively (role=alert).
+    def danger
     end
 
     # Rich content via slots — a destructive summary wrapping a list of errors.
@@ -65,6 +63,17 @@ module UI
     # @!endgroup
 
     # @!group Reference
+
+    # Edit the tone and message live. `danger` announces assertively (role=alert);
+    # every other tone politely (role=status). `icon: false` suppresses the
+    # severity glyph.
+    # @param tone select [neutral, info, success, warning, danger]
+    # @param title text
+    # @param description text
+    # @param icon toggle
+    def playground(tone: :neutral, title: "Heads up", description: "Your trial ends in 3 days.", icon: true)
+      render_with_template(locals: { tone: tone.to_sym, title: title, description: description, icon: icon })
+    end
 
     # ## Don't — an empty alert
     #

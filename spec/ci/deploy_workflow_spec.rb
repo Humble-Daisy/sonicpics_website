@@ -2,6 +2,7 @@ require "rails_helper"
 require "yaml"
 require "kamal"
 
+# This app's deploy.yml holds the steps itself (private network, arm64, fnox); the template's deploy-to.yml is unused here.
 RSpec.describe "the deploy workflow" do
   def workflow = load_workflow("deploy.yml")
 
@@ -31,11 +32,23 @@ RSpec.describe "the deploy workflow" do
 
     expect(deploy_step["run"]).to include("-d staging")
   end
+
+  it "reads no more than the repository contents" do
+    expect(workflow["permissions"]).to eq("contents" => "read")
+  end
 end
 
 RSpec.describe "config/deploy.staging.yml" do
   def kamal_config(**options)
-    Kamal::Configuration.create_from(config_file: Rails.root.join("config/deploy.yml"), version: "spec", **options)
+    Dir.chdir(Rails.root) do
+      Kamal::Configuration.create_from(config_file: Pathname("config/deploy.yml"), version: "spec", **options)
+    end
+  end
+
+  it "loads the deploy config from any starting folder" do
+    Dir.mktmpdir do |dir|
+      Dir.chdir(dir) { expect(kamal_config.env.clear).to be_present }
+    end
   end
 
   it "decrypts the staging credentials, since staging runs RAILS_ENV=production" do

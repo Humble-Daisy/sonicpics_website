@@ -18,8 +18,7 @@ RSpec.describe "Pagination accessibility (Pagy series_nav)", type: :system do
       create(:membership, user: member, workspace: workspace)
     end
 
-    sign_in_via_form(user)
-    expect(page).to have_css("#user-menu-button")
+    sign_in_via_cookie(user)
 
     visit workspace_members_path(workspace)
 
@@ -27,9 +26,6 @@ RSpec.describe "Pagination accessibility (Pagy series_nav)", type: :system do
     expect(page).to have_css("[aria-current='page']")
 
     scope = [ "nav.pagy" ]
-    expect(axe_clean_in_both_themes?(include: scope)).to(
-      be(true),
-      axe_violations_in_both_themes(include: scope).join("\n")
-    )
+    expect_aaa_in_both_themes(include: scope)
   end
 end

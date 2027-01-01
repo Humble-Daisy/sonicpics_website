@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { hasUnsavedChanges } from "unsaved_forms"
 
 // ---------- pure helpers (exported for the app's draft_harness page) ----------
 
@@ -45,6 +46,21 @@ export function serializeForm(form) {
     data[name] = values.length > 1 ? values : values[0]
   }
   return data
+}
+
+// Whether every field marked data-form-draft-content is blank, so a draft would recover nothing.
+export function nothingWritten(form, data) {
+  const fields = Array.from(form.querySelectorAll("[name][data-form-draft-content]"))
+  return fields.length > 0 &&
+    fields.every((field) => [data[field.name] ?? ""].flat().every((value) => blank(field, value)))
+}
+
+// Only an editor holds HTML: its empty paragraph is blank, and a picture or a file in it is not.
+function blank(field, value) {
+  if (field.matches("input, textarea")) return value.trim() === ""
+
+  const { body } = new DOMParser().parseFromString(value, "text/html")
+  return body.textContent.trim() === "" && !body.querySelector("action-text-attachment, img, hr")
 }
 
 export function validDraftShape(draft) {
@@ -126,6 +142,7 @@ export default class extends Controller {
 
   connect() {
     this.disarmed = false
+    this.draftsDropped ??= 0
     this.pendingSave = null
     this.scopeDigest = document.querySelector('meta[name="form-draft-scope"]')?.content
     resolveKey(this.scopeDigest) // scrub + warm the key cache even if this instance no-ops
@@ -134,7 +151,7 @@ export default class extends Controller {
     this.boundFlush = this.flush.bind(this)
     this.boundVisibility = this.onVisibilityChange.bind(this)
     this.boundBeforeCache = this.onBeforeCache.bind(this)
-    this.boundMorph = this.evaluateReveal.bind(this)
+    this.boundMorph = this.onMorph.bind(this)
     window.addEventListener("storage", this.boundStorage)
     document.addEventListener("turbo:before-visit", this.boundFlush)
     document.addEventListener("visibilitychange", this.boundVisibility)
@@ -143,7 +160,7 @@ export default class extends Controller {
 
     if (!this.enabled) return
     this.housekeep()
-    this.evaluateReveal()
+    this.revealing = this.evaluateReveal()
   }
 
   disconnect() {
@@ -179,8 +196,14 @@ export default class extends Controller {
   async recover(event) {
     event.preventDefault()
     const draft = await this.readDraft()
-    if (!draft) { this.hideNotice(); return }
+    if (!draft) {
+      this.hideNotice()
+      if (this.heldBack) this.save()
+      this.focusFirstField()
+      return
+    }
 
+    this.heldBack = false
     let touched = 0
     for (const [name, value] of Object.entries(draft.data)) {
       const values = Array.isArray(value) ? value : [value]
@@ -233,24 +256,22 @@ export default class extends Controller {
 
   discard(event) {
     event.preventDefault()
-    this.cancelPendingSave()
-    this.safely(() => localStorage.removeItem(this.storageKey))
+    const typedMeanwhile = this.heldBack || this.pendingSave
+    this.dropDraft()
     this.announce(this.statusText("discarded"))
     this.hideNotice()
+    if (typedMeanwhile) this.save()
     this.focusFirstField()
   }
 
   submitEnd(event) {
     if (event.target !== this.element) return
     if (event.detail.success) {
-      // ORDER MATTERS: cancel the trailing debounce BEFORE deleting, and
-      // disarm so the redirect's turbo:before-visit flush can't resurrect
-      // the draft (zombie-draft panel finding).
-      this.cancelPendingSave()
-      this.disarmed = true
-      this.safely(() => localStorage.removeItem(this.storageKey))
+      this.dropDraft()
+      // The form may stay on the page, and what is typed next needs a draft again.
+      this.disarmed = false
       this.hideNotice()
-    } else {
+    } else if (!this.offering) {
       // 422 re-render already shows the submitted values — suppress the
       // redundant reveal exactly once on the reconnect after the DOM swap.
       this.safely(() => sessionStorage.setItem(this.suppressKey, "1"))
@@ -280,6 +301,11 @@ export default class extends Controller {
     if (document.visibilityState === "hidden") this.flush()
   }
 
+  // A form kept through the refresh still shows what its draft holds.
+  onMorph() {
+    if (!hasUnsavedChanges(this.element)) this.revealing = this.evaluateReveal()
+  }
+
   onBeforeCache() {
     // Never freeze a revealed notice into the Turbo snapshot cache.
     this.cancelPendingSave()
@@ -288,13 +314,34 @@ export default class extends Controller {
 
   // ---------- persistence ----------
 
+  // Also stops a draft that is still being encrypted, or it would come back.
+  dropDraft() {
+    this.cancelPendingSave()
+    this.draftsDropped += 1
+    this.heldBack = false
+    this.safely(() => localStorage.removeItem(this.storageKey))
+  }
+
   async persist() {
     this.pendingSave = null
+    const dropped = this.draftsDropped
+    const offered = this.offering // leaving the page hides the notice before the lines below run
     const key = await resolveKey(this.scopeDigest)
+    await this.revealing
     if (!key || this.disarmed) return
-    const payload = JSON.stringify({ savedAt: Date.now(), data: serializeForm(this.element) })
+    // A draft on offer stays until Recover or Discard, and what is typed meanwhile waits.
+    if (offered || this.offering) {
+      this.heldBack = true
+      return
+    }
+    const data = serializeForm(this.element)
+    if (nothingWritten(this.element, data)) {
+      this.safely(() => localStorage.removeItem(this.storageKey))
+      return
+    }
+    const payload = JSON.stringify({ savedAt: Date.now(), data })
     const blob = await this.encrypt(key, payload)
-    if (!blob) return
+    if (!blob || dropped !== this.draftsDropped) return
     this.writeWithQuotaRetry(blob)
   }
 
@@ -373,7 +420,7 @@ export default class extends Controller {
     if (!this.enabled) return
     if (this.consumeSuppressMarker()) return
     const draft = await this.readDraft()
-    if (!draft || this.disarmed) {
+    if (!draft || this.disarmed || nothingWritten(this.element, draft.data)) {
       this.hideNotice()
       return
     }
@@ -408,6 +455,10 @@ export default class extends Controller {
 
   // ---------- notice / announcements / focus ----------
 
+  get offering() {
+    return this.hasNoticeTarget && !this.noticeTarget.hidden
+  }
+
   hideNotice() {
     if (this.hasNoticeTarget) this.noticeTarget.hidden = true
   }
@@ -439,10 +490,16 @@ export default class extends Controller {
     this.announceTimer = null
   }
 
+  // A form may have no field that takes focus; the form itself then does, so focus isn't lost.
   focusFirstField() {
-    this.element
-      .querySelector("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])")
-      ?.focus()
+    const fields = this.element.querySelectorAll("input, select, textarea, [contenteditable]")
+    for (const field of fields) {
+      field.focus()
+      if (field === document.activeElement) return
+    }
+
+    this.element.tabIndex = -1
+    this.element.focus()
   }
 
   // ---------- error posture: any storage failure degrades to feature-off ----------

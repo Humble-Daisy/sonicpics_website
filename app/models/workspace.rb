@@ -1,5 +1,6 @@
 class Workspace < ApplicationRecord
   include Discardable
+  include Purgeable
   include Archivable
   include Suspendable
   include Trackable
@@ -9,6 +10,9 @@ class Workspace < ApplicationRecord
   include Sluggable
   include Branding
   include Admission
+  include HoldsFiles
+  include FileLimits
+  include Storage
 
   # Defense in depth behind WorkspacePolicy — covers console/direct-call paths the policy never sees.
   HomeWorkspaceProtectedError = Class.new(StandardError)
@@ -26,9 +30,13 @@ class Workspace < ApplicationRecord
 
   has_many :memberships, dependent: :destroy
   has_many :users, through: :memberships
-  has_many :roles, dependent: :destroy
   has_many :invitations, as: :invitable, dependent: :destroy
   has_many :projects, dependent: :destroy
+  has_many :embeds, dependent: :destroy
+  # Every file it keeps, not only those it holds itself; posters and captions go with their parent.
+  has_many :kept_files, -> { where(parent_id: nil) }, class_name: "StoredFile", dependent: :destroy
+  # Destroyed in the order declared, and memberships and invitations point at roles.
+  has_many :roles, dependent: :destroy
 
   # :delete_all because ActivityLog#readonly? refuses instance destroy — a reviewed bypass (#921).
   # See /docs/developer/architecture (Activity Tracking).
@@ -102,7 +110,7 @@ class Workspace < ApplicationRecord
     end
   end
 
-  def discard!
+  def discard!(at: Time.current)
     transaction do
       lock!
       next if discarded?
@@ -110,10 +118,21 @@ class Workspace < ApplicationRecord
       raise Suspendable::SuspendedError if suspended?
       # In-transaction cascade: all or nothing, and it holds the one writer against create_project.
       # Revisit past ~100 max_projects; see /docs/developer/architecture (Concurrency).
-      projects.kept.find_each(&:discard!)
+      projects.kept.find_each { it.discard!(at:) }
       super
     end
   end
+
+  # With the projects deleted along with it, known by their time; one deleted earlier stays deleted.
+  def undiscard!
+    transaction do
+      together = projects.where(discarded_at:).where.not(discarded_at: nil).to_a
+      super
+      projects.where(id: together).find_each(&:undiscard!)
+    end
+  end
+
+  def purge_held? = suspended? || home?
 
   def to_param
     slug
@@ -124,6 +143,17 @@ class Workspace < ApplicationRecord
     ms = memberships.loaded? ? memberships : memberships.includes(:role, :user)
     ms.detect { |m| m.owner? && m.kept? }&.user
   end
+
+  # Whether this user could open the workspace's pages right now, as WorkspaceScoped decides it.
+  def opens_for?(user)
+    kept? && !suspended? && memberships.kept.exists?(user: user)
+  end
+
+  def stored_file_visible_to?(user, _stored_file)
+    opens_for?(user)
+  end
+
+  def stored_file_cropped?(_stored_file) = true
 
   # Always a fresh query, even when memberships is loaded. See /docs/developer/architecture (Owner Lookup).
   def owners

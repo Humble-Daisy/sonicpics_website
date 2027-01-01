@@ -23,7 +23,7 @@ RSpec.describe "Alert component accessibility", type: :system do
     "info"        => "status",
     "success"     => "status",
     "warning"     => "status",
-    "destructive" => "alert",
+    "danger"      => "alert",
     "with_slots"  => "alert"
   }.each do |scenario, role|
     it "#{scenario} has role=#{role} and passes AAA in both themes" do
@@ -35,10 +35,7 @@ RSpec.describe "Alert component accessibility", type: :system do
       # No color-contrast exclude — a real contrast failure on the alert would
       # still fail this spec.
       scope = [ "[role='#{role}']" ]
-      expect(axe_clean_in_both_themes?(include: scope)).to(
-        be(true),
-        axe_violations_in_both_themes(include: scope).join("\n")
-      )
+      expect_aaa_in_both_themes(include: scope)
     end
   end
 
@@ -47,9 +44,6 @@ RSpec.describe "Alert component accessibility", type: :system do
 
     expect(page).to have_css("[data-showcase=alert]", minimum: 1)
     scope = [ "[data-showcase=alert]" ]
-    expect(axe_clean_in_both_themes?(include: scope)).to(
-      be(true),
-      axe_violations_in_both_themes(include: scope).join("\n")
-    )
+    expect_aaa_in_both_themes(include: scope)
   end
 end

@@ -7,8 +7,6 @@ module UI
   class IndicatorComponent < ApplicationComponent
     DOT_BASE = "absolute flex items-center justify-center rounded-full text-[10px] font-medium leading-none"
 
-    # `text-text-on-interactive` (not `text-white`) on filled dots: the adaptive token
-    # stays AAA-legible in both themes. info/success/warning graphic contrast: CI-verify.
     # Dots use a SOLID fill (like the brand `default`): a dot must be a visible graphic,
     # so the tinted chip treatment used by alert/badge would be near-invisible at dot
     # size. `text-text-on-interactive` (adaptive — white in light, dark in dark) keeps
@@ -22,10 +20,6 @@ module UI
       warning: "bg-warning text-text-on-interactive",
       danger:  "bg-danger text-text-on-interactive"
     }.freeze
-
-    # `destructive` is a non-breaking alias for the canonical `danger`. Resolved in
-    # coerce_variant before lookup.
-    VARIANT_ALIASES = { destructive: :danger }.freeze
 
     POSITIONS = {
       top_right:    "-top-1 -right-1",
@@ -59,19 +53,17 @@ module UI
           POSITIONS.fetch(@position, POSITIONS[:top_right])))
     end
 
-    # Fail loud on an unknown variant in development/test so misuse is caught
-    # immediately; fall back to :default in production so a bad variant never
-    # 500s a page. The Rails.respond_to?(:env) guard stays correct even when the Rails
-    # module is defined but Rails.env isn't booted (the gem's Rails-less tests load
-    # rails/generators, which defines Rails without Rails.env).
+    # An unknown variant raises, except in production, where it shows as the default dot.
+    # The old name for `:danger` raises there too: a red dot must not change color.
     def coerce_variant(variant)
-      variant = VARIANT_ALIASES.fetch(variant, variant)
       return variant if VARIANTS.key?(variant)
+
+      raise ArgumentError, "indicator: use variant: :danger instead of variant: :destructive" if variant == :destructive
 
       unless defined?(Rails) && Rails.respond_to?(:env) && Rails.env.production?
         raise ArgumentError,
           "UI::IndicatorComponent: unknown variant #{variant.inspect}. " \
-          "Expected one of: #{VARIANTS.keys.join(", ")} (alias: destructive→danger)."
+          "Expected one of: #{VARIANTS.keys.join(", ")}."
       end
 
       :default

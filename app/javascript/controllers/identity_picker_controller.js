@@ -4,7 +4,8 @@ export default class extends Controller {
   static targets = [
     "cropPreview", "cropSection",
     "colorField", "colorSlider", "colorHex",
-    "initialsPreview", "hueSwatch", "gifWarning"
+    "initialsPreview", "hueSwatch", "gifWarning",
+    "error", "errorMessage"
   ]
 
   static values = {
@@ -18,13 +19,18 @@ export default class extends Controller {
     uploadFailedNetworkMessage: String,
     colorAnnounceTemplate: String,
     colorNames: String,
-    originalUrl: String
+    defaultColorName: String,
+    defaultHue: Number,
+    originalUrl: String,
+    picture: String
   }
 
   connect() {
     this._pendingFile = null
     this._inCropView = false
     this._filePickerOpen = false
+    this._servedPicture = this.pictureValue
+    this._servedUrl = this.originalUrlValue
 
     // Intercept Escape / X when in crop mode — go back to hub, not close modal.
     // Must use capture + stopImmediatePropagation to beat the modal controller.
@@ -46,6 +52,12 @@ export default class extends Controller {
       }
       this._dialog.addEventListener("cancel", this._handleCancel, true)
 
+      this._handleClose = () => this.#clearError()
+      this._dialog.addEventListener("close", this._handleClose)
+
+      this._handleRefresh = (event) => this.#sitOutRefresh(event)
+      this._dialog.addEventListener("turbo:before-morph-element", this._handleRefresh)
+
       const closeBtn = this._dialog.querySelector("[data-action='click->modal#close']")
       if (closeBtn) {
         this._handleCloseClick = (event) => {
@@ -65,6 +77,8 @@ export default class extends Controller {
       this._dialog.removeEventListener("cancel", this._handleCancel, true)
     }
     if (this._dialog) {
+      this._dialog.removeEventListener("close", this._handleClose)
+      this._dialog.removeEventListener("turbo:before-morph-element", this._handleRefresh)
       const closeBtn = this._dialog.querySelector("[data-action='click->modal#close']")
       if (closeBtn && this._handleCloseClick) {
         closeBtn.removeEventListener("click", this._handleCloseClick, true)
@@ -76,6 +90,7 @@ export default class extends Controller {
   // Title comes from the hubTitle Stimulus value (not from frame data attrs,
   // since Turbo does not copy data attributes from the response frame element).
   onHubLoad(_event) {
+    this.#clearError()
     const panel = this.element.closest("[data-modal-target='panel']")
     if (panel) {
       panel.classList.remove("max-w-sm", "max-w-md", "max-w-lg", "max-w-2xl", "max-w-4xl")
@@ -120,6 +135,7 @@ export default class extends Controller {
   // focused input) already dispatches the click that opens the dialog.
   markFilePickerOpen() {
     this._filePickerOpen = true
+    this.#clearError()
   }
 
   handleFileSelected(event) {
@@ -129,14 +145,17 @@ export default class extends Controller {
 
     const validTypes = ["image/png", "image/jpeg", "image/gif", "image/webp"]
     if (!validTypes.includes(file.type)) {
-      this._announce(this.invalidTypeMessageValue)
+      this.#showError(this.invalidTypeMessageValue)
+      event.target.value = ""
       return
     }
     if (file.size > 5 * 1024 * 1024) {
-      this._announce(this.fileTooLargeMessageValue)
+      this.#showError(this.fileTooLargeMessageValue)
+      event.target.value = ""
       return
     }
 
+    this.#clearError()
     this._releasePendingFile()
     this._pendingFile = file
     this._pendingObjectUrl = URL.createObjectURL(file)
@@ -152,6 +171,7 @@ export default class extends Controller {
   async saveCrop() {
     if (this._saving) return
     this._saving = true
+    this.#clearError()
     try {
       const cropper = this._getCropper()
       if (!cropper) return
@@ -165,19 +185,19 @@ export default class extends Controller {
       formData.append("avatar_source", "upload")
       formData.append("crop_coordinates", JSON.stringify(coordinates))
 
+      // The save endpoints answer a refusal as JSON ({ error }) and everything else as a turbo stream.
       const response = await fetch(this.formUrlValue, {
         method: "PATCH",
-        headers: { "Accept": "text/vnd.turbo-stream.html" },
+        headers: { "Accept": "application/json, text/vnd.turbo-stream.html" },
         body: formData
       })
 
       if (response.status === 422) {
-        Turbo.renderStreamMessage(await response.text())
-        this._announce(this.uploadFailedMessageValue)
+        this.#showError(await this.#refusalReason(response) || this.uploadFailedMessageValue)
         return
       }
       if (!response.ok) {
-        this._announce(this.uploadFailedMessageValue)
+        this.#showError(this.uploadFailedMessageValue)
         return
       }
 
@@ -201,7 +221,7 @@ export default class extends Controller {
       this._manageFocus("hub")
     } catch (error) {
       console.error("saveCrop failed:", error)
-      this._announce(this.uploadFailedNetworkMessageValue)
+      this.#showError(this.uploadFailedNetworkMessageValue)
     } finally {
       this._saving = false
     }
@@ -223,15 +243,18 @@ export default class extends Controller {
     }).catch(() => {})
   }
 
+  colorHexTargetConnected(label) {
+    label.textContent = this._hueToColorName(parseInt(this.colorSliderTarget.value, 10))
+  }
+
   handleColorChange() {
     const hue = parseInt(this.colorSliderTarget.value, 10)
     this.colorFieldTarget.value = hue
-    // Preview by moving --hue only — the discs are .bg-hue-initials, which reads
-    // the theme's own L/C tokens. Writing a literal oklch() here is theme-blind:
-    // it previewed the light-mode disc in dark mode while save produced the
-    // re-lit one. hueSwatchTargets covers every disc in the picker (big preview
-    // + the Initials card swatch), so they preview the pending hue together.
-    this.hueSwatchTargets.forEach((el) => el.style.setProperty("--hue", hue))
+    // Move --hue, never a literal oklch(): the stylesheet re-lights it per theme.
+    this.hueSwatchTargets.forEach((el) => {
+      el.style.setProperty("--hue", hue)
+      el.toggleAttribute("data-hue-default", hue === this.defaultHueValue)
+    })
     if (this.hasColorHexTarget) {
       this.colorHexTarget.textContent = this._hueToColorName(hue)
     }
@@ -270,6 +293,7 @@ export default class extends Controller {
     const hubFrame = this.element.querySelector("#identity-picker-hub")
     if (hubFrame) {
       hubFrame.hidden = false
+      if (this._hubIsStale) this.#reloadHub(hubFrame)
       this.onHubLoad({ target: hubFrame })
     }
   }
@@ -291,6 +315,61 @@ export default class extends Controller {
     }, duration)
   }
 
+  // A refresh would empty the cropper and take the focus, so the open dialog keeps out of it and
+  // looks only at which picture the page now has.
+  #sitOutRefresh(event) {
+    const { target, detail: { newElement } } = event
+    if (target !== this._dialog || !newElement) return
+
+    const served = newElement.querySelector("[data-controller~='identity-picker']")?.dataset
+    const picture = served?.identityPickerPictureValue ?? ""
+    const url = served?.identityPickerOriginalUrlValue ?? ""
+    const replaced = picture !== this._servedPicture
+    const moved = url !== this._servedUrl
+    this._servedPicture = picture
+    this._servedUrl = url
+    if (!this._dialog.open) return
+
+    event.preventDefault()
+    // One picture has two addresses: it moves to `/files/` once the server has prepared its original.
+    if (moved) this.originalUrlValue = url
+    if (!replaced) return
+
+    this.hasImageValue = served?.identityPickerHasImageValue === "true"
+    this._hubIsStale = true
+    if (!this._inCropView) this.#reloadHub(this.element.querySelector("#identity-picker-hub"))
+    else if (!this._pendingFile) this.backToHub()
+  }
+
+  #reloadHub(hubFrame) {
+    this._hubIsStale = false
+    hubFrame?.reload()
+  }
+
+  #showError(message) {
+    if (this.hasErrorTarget) {
+      this.errorMessageTarget.textContent = message
+      this.errorTarget.hidden = false
+      this.errorTarget.scrollIntoView({ block: "nearest" })
+    }
+    this._announce(message)
+  }
+
+  async #refusalReason(response) {
+    try {
+      return (await response.json()).error
+    } catch {
+      return null
+    }
+  }
+
+  #clearError() {
+    if (!this.hasErrorTarget || this.errorTarget.hidden) return
+    this.errorTarget.hidden = true
+    this.errorMessageTarget.textContent = ""
+    this._announce("")
+  }
+
   _announce(message) {
     const el = this.element.querySelector("[aria-live='polite']")
     if (el) el.textContent = message
@@ -310,6 +389,8 @@ export default class extends Controller {
   }
 
   _hueToColorName(hue) {
+    if (hue === this.defaultHueValue) return this.defaultColorNameValue
+
     const names = this.colorNamesValue.split(",")
     const thresholds = [30, 60, 90, 150, 210, 270, 330]
     const index = thresholds.findIndex(t => hue < t)

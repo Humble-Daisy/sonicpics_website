@@ -16,13 +16,10 @@ module ApplicationHelper
   end
 
   def current_user_theme
-    cookies[:theme].presence || Current.user&.preferences&.theme || "system"
+    cookies[:theme].presence_in(UserPreferences.themes.keys) || Current.user&.preferences&.theme || "system"
   end
 
-  # The sidebar's remembered collapse state, for rendering the rail in the right shape on
-  # the first paint rather than letting JS collapse it after. Written by the `sidebar`
-  # Stimulus controller. Treated as a necessary cookie on the same footing as `theme`: it
-  # stores a UI choice the visitor made explicitly, not a personalisation signal.
+  # Hook a fork's layout calls when it adopts UI::Sidebar; the `sidebar` Stimulus controller writes the cookie.
   def sidebar_collapsed?
     cookies[:sidebar_collapsed] == "true"
   end

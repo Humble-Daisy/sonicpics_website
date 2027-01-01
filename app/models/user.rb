@@ -1,11 +1,12 @@
 class User < ApplicationRecord
-  # Include order is callback registration order, kept as it was before the traits existed (Onboarding's
-  # after_create ahead of Avatar's). No current callback depends on it; reorder with that in mind.
+  # Include order is callback registration order, kept as it was before the traits existed.
+  # No current callback depends on it; reorder with that in mind.
   include Onboarding
   include Avatar
   include Password
   include KnownDevices
   include Suspension
+  include HoldsFiles
 
   # Raised by Authenticatable's sign-in funnel when a suspended user attempts
   # to start a session; rescued centrally in ApplicationController. Declared
@@ -18,6 +19,7 @@ class User < ApplicationRecord
   has_many :created_resources, class_name: "Resource", foreign_key: :created_by_id, dependent: :restrict_with_error
   has_many :created_workspace_join_links, class_name: "WorkspaceJoinLink", foreign_key: :created_by_id,
                                           dependent: :restrict_with_error
+  has_many :uploaded_stored_files, class_name: "StoredFile", foreign_key: :uploader_id, dependent: :restrict_with_error
   has_many :reauthentication_challenges, dependent: :delete_all
   has_many :webauthn_challenges, dependent: :delete_all
   has_many :sessions, dependent: :destroy
@@ -62,7 +64,13 @@ class User < ApplicationRecord
   validates :last_name, presence: true, length: { maximum: 100 }
 
   validates :pending_email, format: { with: EMAIL_FORMAT }, allow_blank: true
-  validate :pending_email_not_taken, if: -> { pending_email.present? }
+
+  # An avatar's original is its user's alone; everyone else sees the public avatar variant.
+  def stored_file_visible_to?(user, _stored_file) = user == self
+
+  def stored_file_original_for?(user, _stored_file) = user == self
+
+  def stored_file_cropped?(_stored_file) = true
 
   def full_name
     "#{first_name} #{last_name}"
@@ -158,13 +166,5 @@ class User < ApplicationRecord
     webauthn_handle
   rescue ActiveRecord::RecordNotUnique
     reload.webauthn_handle
-  end
-
-  private
-
-  def pending_email_not_taken
-    if User.where.not(id: id).exists?(email_address: pending_email)
-      errors.add(:pending_email, :taken)
-    end
   end
 end

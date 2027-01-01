@@ -1,7 +1,5 @@
-# Value object over an OmniAuth::AuthHash (the OAuth provider's payload). Gives
-# OmniauthCallbacksController a domain vocabulary — provider, email,
-# email_verified? — instead of reaching into auth_hash.info/.credentials at ~10
-# sites. Pure parsing; no persistence and no framework state.
+# The OAuth provider's payload in the app's own words, so callers don't reach into the auth hash.
+# Parsing only: no persistence and no framework state.
 class OauthIdentity
   def initialize(auth_hash)
     @auth_hash = auth_hash
@@ -24,14 +22,10 @@ class OauthIdentity
     @auth_hash.info.email
   end
 
-  # Providers may explicitly mark the supplied email unverified (Google sets
-  # info.email_verified: false for unverified accounts). Only an explicit false
-  # gates — providers that don't expose the field (e.g. GitHub) are treated as
-  # implicitly verified. Auto-verify / auto-link is refused when this is false,
-  # since an attacker-controlled unverified account would otherwise enable
-  # account takeover.
+  # The one definition of a provider-verified email: auto-link, auto-verify and admitted sign-up rest on it.
+  # A provider vouches only through a declared verified_email signal; nil opts out, and an explicit false never vouches.
   def email_verified?
-    @auth_hash.info.email_verified != false
+    verified_email_signal? && @auth_hash.info.email_verified != false
   end
 
   def first_name
@@ -42,15 +36,17 @@ class OauthIdentity
     @auth_hash.info.last_name.presence || @auth_hash.info.name&.split&.last || "User"
   end
 
-  # Attributes for persisting/refreshing an Authentication: OAuth credentials
-  # plus the avatar URL when the provider supplies one.
   def auth_attrs
-    attrs = {
-      oauth_token: @auth_hash.credentials.token,
-      oauth_refresh_token: @auth_hash.credentials.refresh_token,
-      oauth_expires_at: @auth_hash.credentials.expires_at ? Time.at(@auth_hash.credentials.expires_at) : nil
-    }
-    attrs[:avatar_url] = @auth_hash.info.image if @auth_hash.info.image.present?
-    attrs
+    return {} if @auth_hash.info.image.blank?
+
+    { avatar_url: @auth_hash.info.image }
+  end
+
+  private
+
+  def verified_email_signal?
+    Rails.configuration.x.oauth_providers.any? do |strategy, config|
+      OmniauthAdapters.normalize_provider(strategy.to_s) == provider && config[:verified_email].present?
+    end
   end
 end

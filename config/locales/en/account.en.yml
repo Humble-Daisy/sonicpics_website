@@ -19,7 +19,7 @@ en:
       update:
         success: "Profile updated."
         verification_sent: "Verification email sent to %{email}. Check your inbox."
-        email_unchanged: "That's already your email address."
+        rate_limited: "Too many email change requests. Wait a few minutes, then try again."
     email_confirmations:
       show:
         success: "Email address updated successfully."
@@ -152,6 +152,7 @@ en:
         code_submit: "Confirm"
         resend_button: "Send a new code"
       create:
+        confirmed: "Thanks, that's confirmed. Now make your change again."
         no_factor: "Choose a way to confirm your identity."
         wrong_password: "That password is incorrect."
         wrong_code: "That code is incorrect or has expired."
@@ -179,7 +180,7 @@ en:
         pending_state_sr: ", pending verification"
         verified_state_sr: ", verified"
         resend_action_aria_label: "Resend confirmation for %{provider}"
-        cancel_action_aria_label: "Cancel %{provider} link"
+        cancel_action_aria_label: "Cancel link for %{provider}"
         disconnect_action_aria_label: "Unlink %{provider}"
         verified_banner: "%{email} is verified."
       destroy:
@@ -226,7 +227,7 @@ en:
     remove_photo: "Remove photo"
     cancel: "Cancel"
     edit_photo: "Edit photo"
-    initial_color_name: "Blue"
+    default_color_name: "Default"
     crop_hint: "Drag to move · Pinch to zoom"
     image_quality_tip: "High quality images work best. We recommend using a photo where your face is centered and clearly visible."
     gif_static_warning: "Animated GIFs will be saved as a static image."

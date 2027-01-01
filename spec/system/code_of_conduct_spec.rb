@@ -9,7 +9,7 @@ RSpec.describe "Agreeing to the code of conduct", type: :system do
     click_button I18n.t("magic_link_callbacks.confirm.sign_in_button")
 
     expect(page).to have_selector(:element, "h1", text: I18n.t("code_of_conducts.show.title"))
-    expect(axe_clean_in_both_themes?).to be(true), axe_violations_in_both_themes.join("\n")
+    expect_aaa_in_both_themes
 
     click_button I18n.t("code_of_conducts.show.agree")
 
@@ -17,16 +17,19 @@ RSpec.describe "Agreeing to the code of conduct", type: :system do
     expect(member.reload.accepted_code_of_conduct?).to be(true)
   end
 
-  it "lets a visitor read the words on a phone, footer link and all, without sideways scrolling" do
+  it "lets a visitor read the words on a phone, contact and footer links and all, without sideways scrolling" do
     allow(Rails.configuration.x.code_of_conduct).to receive(:required).and_return(true)
+    contact = "https://help.example.org/reporting/code-of-conduct-concerns-and-appeals"
+    allow(Rails.configuration.x.operator).to receive(:contact).and_return(contact)
 
     with_viewport(ResponsiveViewport::PHONE) do
       visit code_of_conduct_path
 
+      expect(page).to have_link(contact, href: contact)
       expect(page).to have_css("footer a", text: I18n.t("code_of_conducts.show.title"))
       widths = page.evaluate_script("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")
       expect(widths.first).to be <= widths.last
-      expect(axe_clean_in_both_themes?).to be(true), axe_violations_in_both_themes.join("\n")
+      expect_aaa_in_both_themes
     end
   end
 end

@@ -12,15 +12,13 @@ module UI
     OVERLAY = "fixed inset-0 z-50 bg-neutral-950/80"
     DIALOG  = "fixed left-[50%] top-[50%] z-50 w-full translate-x-[-50%] translate-y-[-50%] " \
               "overflow-hidden rounded-lg border border-border bg-surface-overlay shadow-lg"
-    SEARCH  = "flex h-10 w-full items-center gap-2 border-b border-border px-3"
-    # The input keeps DOM focus (combobox pattern) and carries the AAA offset
-    # focus-ring itself; min-h-input holds the 44px target floor (WCAG 2.5.5
-    # AAA) and, being the form-control token, moves with --form-input-height
-    # rather than stranding this input at 44 when a fork retunes it.
-    # Both were regressions caught by the open-state audit (#463): the old
-    # comment claimed a row-level ring no CSS actually painted.
-    INPUT   = "flex-1 min-h-input bg-transparent text-sm text-text-body outline-none focus-ring placeholder:text-text-muted"
-    LIST    = "max-h-[300px] scroll-py-1 overflow-x-hidden overflow-y-auto p-1"
+    # The outline is on the row, and inside it because DIALOG clips what is outside.
+    SEARCH  = "flex w-full items-center gap-2 rounded-t-[inherit] border-b border-border px-3 " \
+              "focus-within:outline focus-within:outline-2 " \
+              "focus-within:-outline-offset-2 focus-within:outline-interactive-focus"
+    INPUT   = "min-h-input flex-1 bg-transparent text-sm text-text-body outline-none placeholder:text-text-muted"
+    # Leaves room in a short window for the search row and a gap above and below.
+    LIST    = "max-h-[min(300px,100dvh-6rem)] scroll-py-1 overflow-x-hidden overflow-y-auto p-1"
     EMPTY   = "py-6 text-center text-sm text-text-muted"
 
     # Panel max-width per size.
@@ -38,18 +36,15 @@ module UI
     # outline when an item takes DOM focus (e.g. Tab); `aria-selected:` styles the
     # controller-tracked active option for pointer + keyboard parity.
     ITEM          = "relative flex w-full cursor-default select-none items-center gap-2 rounded-sm " \
-                    "px-2 py-1.5 text-sm text-text-body outline-none focus-ring " \
+                    "min-h-input px-2 py-1.5 text-sm text-text-body outline-none focus-ring " \
                     "hover:bg-surface-sunken hover:text-text-heading " \
                     "aria-selected:bg-surface-sunken aria-selected:text-text-heading " \
                     "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 " \
                     "[&_svg:not([class*='text-'])]:text-text-muted"
     # Place inside an ITEM as the last child to show a keyboard shortcut on the right.
     SHORTCUT      = "ml-auto text-xs tracking-widest text-text-muted"
-    # Horizontal rule between groups. An <hr>'s implicit role="separator" is an
-    # ILLEGAL child of role="listbox" (axe aria-required-children, critical) —
-    # the controller neutralizes any hr inside the list to role="presentation"
-    # at open, so caller markup can't break the listbox contract; give your hr
-    # role="presentation" anyway so the static render is honest too.
+    # Rule between groups: write <hr role="presentation">, since a listbox can't hold a separator.
+    # The controller sets that role on any <hr> without it.
     SEPARATOR     = "-mx-1 h-px bg-border"
 
     def initialize(size: :md, **html_attrs)
@@ -86,17 +81,16 @@ module UI
           role: "dialog",
           "aria-modal": "true",
           "aria-label": I18n.t("modelrails_ui.command.dialog_label", default: "Command palette"),
-          # `esc`, not `escape` — Stimulus's KeyboardEvent filter vocabulary
-          # (every other floating component here uses keydown.esc). The
-          # `escape` spelling is an unknown filter that never matches, which
-          # left the documented Escape-closes behavior dead until the
-          # keyboard-driven spec caught it (#463).
+          # An older command controller closes on Escape through this; the current one listens itself.
+          # `esc`, not `escape`, which Stimulus doesn't know and throws on.
           data: { action: "keydown.esc@window->command#close" }) {
           concat search_bar
           concat content_tag(:div,
             class: LIST,
             id: list_id,
             role: "listbox",
+            # Firefox makes a list that scrolls a Tab stop, and the keys don't work there.
+            tabindex: "-1",
             "aria-label": I18n.t("modelrails_ui.command.list_label", default: "Commands"),
             data: { command_target: "list" }) {
             concat content

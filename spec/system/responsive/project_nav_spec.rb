@@ -13,7 +13,7 @@ RSpec.describe "Project nav at narrow viewports", type: :system do
     user = create(:user)
     workspace = user.workspaces.sole
     project = create(:project, workspace: workspace, created_by: user)
-    sign_in_via_form(user)
+    sign_in_via_cookie(user)
 
     with_viewport(ResponsiveViewport::PHONE) do
       visit workspace_project_path(workspace, project)
@@ -33,7 +33,7 @@ RSpec.describe "Project nav at narrow viewports", type: :system do
         expect(page).to have_link(I18n.t("workspaces.projects.show.members"))
       end
 
-      expect(axe_violations_in_both_themes).to be_empty
+      expect_aaa_in_both_themes
     end
   end
 end

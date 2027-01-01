@@ -13,7 +13,7 @@ RSpec.describe "Workspace switcher (sidebar)", type: :system do
     second = create(:workspace)
     user = create(:user)
     add_member(second, role: :owner, user: user)
-    sign_in_via_form(user)
+    sign_in_via_cookie(user)
     visit workspace_path(user.personal_workspace)
     second
   end
@@ -51,7 +51,6 @@ RSpec.describe "Workspace switcher (sidebar)", type: :system do
     find("#workspace-switcher-button").click
     expect(find("#workspace-switcher-button")["aria-expanded"]).to eq("true")
 
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "AAA violations: #{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
   end
 end

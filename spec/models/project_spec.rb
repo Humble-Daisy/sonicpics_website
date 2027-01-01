@@ -49,6 +49,14 @@ RSpec.describe Project, type: :model do
       expect(second.slug).to eq("alpha")
     end
 
+    it "keeps its address when it is renamed" do
+      project = create(:project, name: "Alpha")
+
+      project.update!(name: "Winter supper")
+
+      expect(project.reload.slug).to eq("alpha")
+    end
+
     it "uses slug for to_param" do
       project = create(:project, name: "My Project")
 
@@ -299,6 +307,211 @@ RSpec.describe Project, type: :model do
       project.valid?
 
       expect(project.errors[:logo]).to be_empty
+    end
+  end
+
+  describe "logo file" do
+    include ActiveJob::TestHelper
+    include StoredFileFixtures
+
+    it "cleans an uploaded logo" do
+      project = create(:project)
+      uploader = create(:user)
+
+      perform_enqueued_jobs(only: StoredFile::ProcessJob) { project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: uploader) }
+
+      logo = project.reload.logo_file
+      served = logo.file.download
+      tags = JSON.parse(Open3.capture2("exiftool", "-j", "-n", "-", stdin_data: served, binmode: true).first).first
+      expect(logo).to have_attributes(state: "ready", uploader:, workspace: project.workspace)
+      expect(tags.keys & %w[GPSLatitude GPSLongitude]).to be_empty
+    end
+
+    it "stores an uploaded logo sealed, and no file in storage holds its bytes" do
+      project = create(:project)
+
+      with_own_storage do |root|
+        logo = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+
+        expect(logo.reload).to be_upload_sealed
+        expect(logo.opened_upload.read).to eq(fixture_bytes("gps.jpg"))
+        expect(files_under(root).size).to eq(1)
+        expect(files_holding(fixture_bytes("gps.jpg"), root)).to be_empty
+      end
+    end
+
+    it "answers the new logo from the same project, without a reload" do
+      project = create(:project)
+      project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+
+      newer = project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by)
+
+      expect(project.logo_file).to eq(newer)
+    end
+
+    it "keeps the earlier logo and its bytes, and no row of the new one, when storage refuses the sealed bytes" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      earlier.process(earlier.revision)
+      clear_enqueued_jobs
+      refuse_sealed_bytes
+
+      perform_enqueued_jobs(except: StoredFile::ProcessJob) do
+        expect { project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by) }.to raise_error(Errno::ENOSPC)
+      end
+
+      expect(StoredFile.where(holder: project)).to eq([ earlier ])
+      expect(project.logo_file).to eq(earlier)
+      expect(earlier.reload.opened_original.read).to eq(fixture_bytes("gps.jpg"))
+      expect(StoredFile::ProcessJob).not_to have_been_enqueued
+    end
+
+    it "keeps the earlier logo alone when storage refuses the new one as the caller's transaction commits" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      refuse_sealed_bytes
+
+      expect { Project.transaction { project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by) } }.to raise_error(Errno::ENOSPC)
+
+      expect(project.reload.stored_files).to eq([ earlier ])
+      expect(earlier.opened_upload.read).to eq(fixture_bytes("gps.jpg"))
+    end
+
+    it "keeps the earlier logo alone when the caller's transaction rolls back" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+
+      Project.transaction do
+        project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by)
+        raise ActiveRecord::Rollback
+      end
+
+      expect(project.reload.stored_files).to eq([ earlier ])
+    end
+
+    it "releases the earlier logo once the caller's transaction commits" do
+      project = create(:project)
+      project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+
+      newer = Project.transaction { project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by) }
+
+      expect(project.reload.stored_files).to eq([ newer ])
+    end
+
+    it "takes another logo after storage refused one" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      refuse_sealed_bytes
+      expect { project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by) }.to raise_error(Errno::ENOSPC)
+      accept_sealed_bytes
+
+      newer = project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by)
+
+      expect(project.reload.stored_files).to eq([ newer ])
+      expect(StoredFile.exists?(earlier.id)).to be(false)
+    end
+
+    it "raises storage's refusal, and reports the other error, when the refused logo can't be released either" do
+      project = create(:project)
+      stuck = IOError.new("queue away")
+      refuse_sealed_bytes
+      allow(ActiveStorage::PurgeJob).to receive(:perform_later).and_raise(stuck)
+      allow(Rails.error).to receive(:report).and_call_original
+
+      expect { project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by) }.to raise_error(Errno::ENOSPC)
+
+      expect(Rails.error).to have_received(:report).with(stuck, hash_including(handled: true))
+    end
+
+    it "answers the newest of two logos a crash left behind, loaded or not, and the next upload clears both" do
+      project = create(:project)
+      older, newer = 2.times.map { create(:stored_file, holder: project, uploader: project.created_by, state: "processing") }
+
+      preloaded = Project.includes(:stored_files).find(project.id)
+
+      expect([ project.logo_file, preloaded.logo_file ]).to eq([ newer, newer ])
+      latest = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      expect(project.reload.stored_files).to eq([ latest ])
+      expect(StoredFile.where(id: [ older, newer ])).to be_empty
+    end
+
+    it "keeps the earlier logo, and nothing of the new one, when it can't be sealed" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      blobs = ActiveStorage::Blob.ids.sort
+      allow(StoredFile::Original).to receive(:key).and_raise(ActiveRecord::Encryption::Errors::Configuration)
+
+      expect { project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by) }.to raise_error(ActiveRecord::Encryption::Errors::Configuration)
+
+      expect(project.reload.logo_file).to eq(earlier)
+      expect(ActiveStorage::Blob.ids.sort).to eq(blobs)
+    end
+
+    it "refuses a logo over 5 MB before storing it, which another image up to the app's image size would pass" do
+      project = create(:project)
+      over_five = fixture_bytes("gps.jpg").ljust(5.megabytes + 1, "\0")
+
+      expect { project.upload_logo!(StringIO.new(over_five), by: project.created_by) }.to raise_error(Project::LogoTooLarge)
+
+      expect(StoredFile.where(holder: project)).to be_empty
+    end
+
+    it "keeps the earlier logo when the new one is over 5 MB" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      over_five = fixture_bytes("gps.jpg").ljust(5.megabytes + 1, "\0")
+
+      expect { project.upload_logo!(StringIO.new(over_five), by: project.created_by) }.to raise_error(Project::LogoTooLarge)
+
+      expect(project.reload.logo_file).to eq(earlier)
+    end
+
+    it "takes a logo of exactly 5 MB" do
+      project = create(:project)
+      exactly_five = fixture_bytes("gps.jpg").ljust(5.megabytes, "\0")
+
+      logo = project.upload_logo!(StringIO.new(exactly_five), by: project.created_by)
+
+      expect(logo).to be_persisted
+    end
+
+    it "lets go of the earlier logo once a new one is uploaded" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+
+      newer = project.upload_logo!(StringIO.new(fixture_bytes("details.jpg")), by: project.created_by)
+
+      expect(project.reload.stored_files).to eq([ newer ])
+      expect(StoredFile.exists?(earlier.id)).to be(false)
+    end
+
+    it "enqueues the cleaning of the new logo at its revision" do
+      project = create(:project)
+
+      logo = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+
+      expect(StoredFile::ProcessJob).to have_been_enqueued.with(logo, logo.revision)
+    end
+
+    it "refuses a PDF, whatever it is named, and keeps the earlier logo" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      pdf = ActionDispatch::Http::UploadedFile.new(tempfile: Tempfile.new("logo", binmode: true).tap { |file| file.write(fixture_bytes("sample.pdf")) && file.rewind },
+                                                   filename: "logo.png", type: "image/png")
+
+      expect { project.upload_logo!(pdf, by: project.created_by) }.to raise_error(Project::NotAnImage)
+
+      expect(project.reload.logo_file).to eq(earlier)
+    end
+
+    it "refuses an SVG and keeps the earlier logo" do
+      project = create(:project)
+      earlier = project.upload_logo!(StringIO.new(fixture_bytes("gps.jpg")), by: project.created_by)
+      svg = StringIO.new(%(<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>))
+
+      expect { project.upload_logo!(svg, by: project.created_by) }.to raise_error(Project::NotAnImage)
+
+      expect(project.reload.logo_file).to eq(earlier)
     end
   end
 end

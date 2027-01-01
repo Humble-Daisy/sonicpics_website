@@ -14,7 +14,7 @@ RSpec.describe "Member row actions escape the members frame", type: :system do
   end
 
   def sign_in_and_visit_members(actor_membership)
-    sign_in_via_form(actor_membership.user)
+    sign_in_via_cookie(actor_membership.user)
     visit workspace_members_path(actor_membership.workspace)
   end
 
@@ -40,14 +40,32 @@ RSpec.describe "Member row actions escape the members frame", type: :system do
     expect(page).to have_css("dialog[open]", text: I18n.t("workspaces.members.deactivate_dialog.message",
                                                            name: member_membership.user.full_name,
                                                            workspace_name: member_membership.workspace.name))
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "AAA violations with the Deactivate dialog open: #{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
 
     within("dialog[open]") { click_button I18n.t("modals.cancel") }
 
     expect(page).to have_no_css("dialog[open]")
     expect(page).to have_css(row_for(member_membership), text: I18n.t("workspaces.members.index.active"))
     expect(member_membership.reload).not_to be_discarded
+  end
+
+  # Measured, since text that runs off the dialog is still in the page (#2869).
+  it "keeps every word of Deactivate's question inside the dialog" do
+    owner_membership, member_membership = add_owner_and_member
+    sign_in_and_visit_members(owner_membership)
+
+    click_row_action(member_membership, I18n.t("workspaces.members.index.deactivate"))
+    expect(page).to have_css("dialog[open]")
+
+    space_left = page.evaluate_script(<<~JS)
+      (() => {
+        const dialog = document.querySelector("dialog[open]")
+        const words = document.createRange()
+        words.selectNodeContents(document.getElementById(dialog.getAttribute("aria-describedby")))
+        return dialog.getBoundingClientRect().right - words.getBoundingClientRect().right
+      })()
+    JS
+    expect(space_left).to be > 0
   end
 
   it "shows the deactivated notice after Deactivate, on an accessible restored page" do
@@ -65,9 +83,7 @@ RSpec.describe "Member row actions escape the members frame", type: :system do
     page.execute_script(
       "document.querySelectorAll('[data-controller=\"toast-pill\"], [data-controller=\"toast-card\"]').forEach(el => el.remove())"
     )
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "AAA violations on the restored members page: " \
-      "#{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
   end
 
   it "shows the reactivated notice after Reactivate" do
@@ -114,14 +130,12 @@ RSpec.describe "Member row actions escape the members frame", type: :system do
     end
   end
 
-  # The alert twin of the notice: an admin may deactivate anyone, so the
-  # last-owner refusal is reachable without stubbing.
-  context "when an admin deactivates the last owner" do
+  context "when a member holding every Owner permission deactivates the last owner" do
     it "keeps the owner and shows the last-owner alert on the members page" do
       owner_membership, _member_membership = add_owner_and_member
-      admin = create(:user, first_name: "Adam", last_name: "Admin")
-      admin_membership = create(:membership, :admin, user: admin, workspace: owner_membership.workspace)
-      sign_in_and_visit_members(admin_membership)
+      workspace = owner_membership.workspace
+      every_owner_permission = create(:role, workspace: workspace, permissions: Role.system_default!("owner").permissions)
+      sign_in_and_visit_members(create(:membership, workspace: workspace, role: every_owner_permission))
 
       confirm_deactivate(owner_membership)
 

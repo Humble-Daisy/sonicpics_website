@@ -3,8 +3,7 @@ require "rails_helper"
 RSpec.describe "Active devices (settings/sessions)", type: :system do
   def sign_in_user_with_second_device
     user = create(:user, first_name: "Sam", last_name: "Session")
-    sign_in_via_form(user)
-    expect(page).to have_css("#user-menu-button")
+    sign_in_via_cookie(user)
     # A second, older "device" so the list renders the current marker AND a
     # revocable row.
     user.sessions.create!(user_agent: "Mozilla/5.0 (Windows NT 10.0) Firefox/130.0", ip_address: "10.0.0.8")
@@ -17,8 +16,7 @@ RSpec.describe "Active devices (settings/sessions)", type: :system do
     expect(page).to have_text(I18n.t("settings.sessions.index.current_device"))
     expect(page).to have_text("Firefox on Windows")
     page.execute_script("document.querySelectorAll('[data-controller=\"toast-pill\"], [data-controller=\"toast-card\"]').forEach(el => el.remove())")
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "Accessibility violations found:\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
   end
 
   it "keeps the revoke confirmation dialog accessible in both themes" do
@@ -29,8 +27,7 @@ RSpec.describe "Active devices (settings/sessions)", type: :system do
       click_button I18n.t("settings.sessions.index.revoke_button")
     end
     expect(page).to have_text(I18n.t("settings.sessions.index.revoke_title"))
-    expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-      "Accessibility violations found:\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+    expect_aaa_in_both_themes(axe_options)
   end
 
   it "revokes another device and announces it" do

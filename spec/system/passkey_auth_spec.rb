@@ -95,8 +95,7 @@ RSpec.describe "Passkeys", type: :system do
       # signal under (it still doesn't; only PROMOTED_BEST_PRACTICE_RULES
       # survive the filter, #464), and the audit has run AAA locally since #542,
       # not AA. What the narrowing did do was drop the A/AA foundation (#829).
-      expect(axe_clean_in_both_themes?).to eq(true),
-        "AAA violations:\n#{axe_violations_in_both_themes.join("\n")}"
+      expect_aaa_in_both_themes
     end
   end
 
@@ -125,6 +124,16 @@ RSpec.describe "Passkeys", type: :system do
           text: I18n.t("passkeys.client_errors.failed"), wait: 10))
         .or(have_css("[role='status']",
           text: I18n.t("passkeys.client_errors.unsupported"), wait: 10))
+    end
+
+    it "says so when challenges are refused, and leaves the email form usable" do
+      allow(Rails.cache).to receive(:increment).and_return(61)
+
+      visit new_session_path
+      click_button I18n.t("sessions.new.passkey_button")
+
+      expect(page).to have_css("[role='status']", text: I18n.t("sessions.create.rate_limited"))
+      expect(page).to have_field(I18n.t("sessions.new.email_label"))
     end
   end
 end
