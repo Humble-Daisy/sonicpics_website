@@ -86,29 +86,24 @@ RSpec.describe "Static pages", type: :system do
   end
 
   describe "accessibility (axe-core)" do
-    # Audits at WCAG 2.2 AAA — the project standard. `axe_clean_in_both_themes?`
-    # toggles to light, runs axe; toggles to dark, runs axe; ANDs the result.
     %w[home about privacy contact support sample_uses].each do |page_name|
       it "#{page_name} page passes automated accessibility checks (light + dark)" do
         path = page_name == "home" ? root_path : page_path(page_name)
         visit path
-        expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-          "Accessibility violations found:\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+        expect_aaa_in_both_themes(axe_options)
       end
     end
 
     it "sign-in page passes automated accessibility checks (light + dark)" do
       visit new_session_path
-      expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-        "Accessibility violations found:\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+      expect_aaa_in_both_themes(axe_options)
     end
 
     # sessions/new is the one entry point for sign-in and sign-up; the example above
     # covers the page, and this one names the sign-up path.
     it "sign-up entry page (sessions/new) passes automated accessibility checks (light + dark)" do
       visit new_session_path
-      expect(axe_clean_in_both_themes?(axe_options)).to be(true),
-        "Accessibility violations found:\n#{axe_violations_in_both_themes(axe_options).join("\n")}"
+      expect_aaa_in_both_themes(axe_options)
     end
   end
 end
